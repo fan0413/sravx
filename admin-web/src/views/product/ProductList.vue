@@ -11,7 +11,7 @@
       </div>
     </template>
 
-    <el-form :inline="true" :model="query" class="query-form">
+    <el-form :inline="true" :model="query" class="query-form" :disabled="batchBusy">
       <el-form-item label="商品名称">
         <el-input v-model="query.keyword" placeholder="请输入关键词" clearable />
       </el-form-item>
@@ -48,8 +48,11 @@
       </el-form-item>
     </el-form>
 
-    <el-table :data="rows" border v-loading="loading">
-      <el-table-column prop="id" label="ID" width="80" />
+    <BatchDeleteProducts :selected="selectedProducts" :disabled="loading" @busy="batchBusy = $event" @completed="loadRows" />
+    <el-table :data="rows" border v-loading="loading" row-key="id" @selection-change="selectedProducts = $event">
+      <el-table-column type="selection" width="50" :selectable="() => !batchBusy && !loading" />
+      <el-table-column type="index" label="序号" width="80" :index="(index: number) => (query.page - 1) * query.pageSize + index + 1" />
+      <el-table-column prop="id" label="商品ID" width="100" />
       <el-table-column label="图片" width="150" align="center" header-align="center">
         <template #default="{ row }">
           <el-image
@@ -129,12 +132,12 @@
           <template v-if="targetMode">
             <el-button link type="primary" @click="router.push(`/product/edit/${row.id}`)">编辑商品</el-button>
             <el-button link type="primary" @click="router.push(`/product/edit/${row.id}`)">商品规格</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除商品</el-button>
+            <el-button link type="danger" :disabled="batchBusy" @click="handleDelete(row)">删除商品</el-button>
           </template>
           <template v-else>
             <el-button link type="primary" @click="router.push(`/product/edit/${row.id}`)">编辑商品</el-button>
             <el-button link type="primary" @click="handleRestock(row)">设置库存</el-button>
-            <el-button link type="danger" @click="handleDelete(row)">删除商品</el-button>
+            <el-button link type="danger" :disabled="batchBusy" @click="handleDelete(row)">删除商品</el-button>
           </template>
         </template>
       </el-table-column>
@@ -146,6 +149,7 @@
         :total="total"
         :current-page="query.page"
         :page-size="query.pageSize"
+        :disabled="batchBusy || loading"
         @current-change="handlePageChange"
       />
     </div>
@@ -159,6 +163,8 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { deleteAdminProduct, fetchAdminProducts, fetchCategories, resolveAdminFileUrls, restockAdminProduct } from "../../api/admin";
 import type { CategoryRow, ProductRow } from "../../api/admin";
 import { targetAdminCatalogModeEnabled } from "../../lib/target-admin-auth";
+import BatchDeleteProducts from '../../components/BatchDeleteProducts.vue';
+const batchBusy = ref(false), selectedProducts = ref<ProductRow[]>([]);
 
 const query = reactive({
   keyword: "",
@@ -219,10 +225,14 @@ const getShippingPromise = (row: ShippingSource) => {
 };
 
 const loadRows = async () => {
+  if (batchBusy.value) return;
+  selectedProducts.value = []; rows.value = [];
   loading.value = true;
   try {
     const result = await fetchAdminProducts(query);
     total.value = Number(result.total || 0);
+    const last = Math.max(1, Math.ceil(total.value / query.pageSize));
+    if (query.page > last) { query.page = last; await loadRows(); return; }
     const list = result.list || [];
     const fileIds = list
       .map((item) => String(item.cover_image || "").trim())
@@ -235,6 +245,8 @@ const loadRows = async () => {
         cover_image: cover.startsWith("cloud://") || cover.startsWith("catalog/") ? urlMap[cover] || cover : cover
       };
     });
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '商品列表刷新失败，请重试查询');
   } finally {
     loading.value = false;
   }

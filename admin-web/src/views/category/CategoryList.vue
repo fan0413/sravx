@@ -2,23 +2,12 @@
   <div class="category-page">
     <div class="page-toolbar">
       <div>
-        <p class="page-eyebrow">FRONT STORE STRUCTURE</p>
-        <h2>分类与首页入口</h2>
-        <p>分类名称、封面、展示状态和排序会决定用户端首页看到的目录入口。</p>
+        <p class="page-eyebrow">商品分类 · 两端共用</p>
+        <h2>系列与剪型</h2>
+        <p>先选择系列，再查看剪型；网页和小程序共用一份商品归属。</p>
       </div>
       <el-button type="primary" @click="openCreate">新增分类</el-button>
     </div>
-
-    <section v-if="rows.length" class="storefront-preview">
-      <div class="preview-heading"><div><p class="page-eyebrow">USER EXPERIENCE</p><h3>用户端分类预览</h3></div><span>拖动排序功能将随后接入；当前按排序值展示</span></div>
-      <div class="storefront-grid">
-        <article v-for="row in sortedRows" :key="row.id" class="storefront-card" :class="{ disabled: row.is_show !== 1 }" @click="openEdit(row)">
-          <div class="storefront-image"><img v-if="row.image" :src="row.image" :alt="row.name" /><span v-else>{{ row.name.slice(0, 1) }}</span></div>
-          <div class="storefront-copy"><small>排序 {{ row.sort_order || 0 }} · {{ row.is_show === 1 ? '用户可见' : '已隐藏' }}</small><strong>{{ row.name }}</strong><p>{{ row.description || '未填写分类说明' }}</p></div>
-          <span class="storefront-action">编辑 ›</span>
-        </article>
-      </div>
-    </section>
 
     <el-card class="filter-card" shadow="never">
       <el-form :inline="true" :model="query" class="filter-form" @submit.prevent>
@@ -44,8 +33,39 @@
       </el-form>
     </el-card>
 
+    <el-alert v-if="loadError" :title="loadError" type="error" :closable="false"><el-button link @click="loadCategories">重试加载</el-button></el-alert>
+    <div class="category-structure" v-loading="loading">
+      <aside class="category-tree-panel" aria-label="系列与剪型层级">
+        <h3>分类层级</h3>
+        <p>同名剪型按所属系列区分</p>
+        <el-button class="all-categories" :type="selectedId === null ? 'primary' : 'default'" plain @click="selectedId = null">全部分类</el-button>
+        <el-tree :data="treeRows" node-key="id" :current-node-key="selectedId ?? undefined" default-expand-all highlight-current :expand-on-click-node="false" empty-text="没有匹配的分类" @node-click="selectCategory" />
+      </aside>
+      <section class="category-context" aria-label="分类详情与展示位置">
+        <div class="context-heading">
+          <div><p class="page-eyebrow">{{ selectedRow?.parent_id ? '剪型' : selectedRow ? '系列' : '全部分类' }}</p><h3>{{ selectedRow ? categoryPath(selectedRow, hierarchyRows) : '选择左侧分类，查看归属与展示位置' }}</h3></div>
+          <el-button v-if="selectedRow" @click="openEdit(selectedRow)">编辑共用分类</el-button>
+        </div>
+        <el-radio-group v-model="positionView" aria-label="查看分类展示位置">
+          <el-radio-button value="common">共用资料</el-radio-button>
+          <el-radio-button value="web">网页模拟预览</el-radio-button>
+          <el-radio-button value="miniprogram">小程序模拟预览</el-radio-button>
+        </el-radio-group>
+        <div class="position-content" aria-live="polite">
+          <template v-if="positionView === 'common'">
+            <h4>一份分类，两端使用</h4>
+            <p>系列与剪型决定商品归属。修改分类会影响两端共用资料，不会只修改某一个端。</p>
+            <p v-if="selectedRow">当前状态：{{ selectedRow.is_show === 1 ? '启用' : '停用' }} · 同级排序 {{ selectedRow.sort_order }}{{ parentHidden ? ' · 所属系列已停用' : '' }}</p>
+          </template>
+        </div>
+        <el-button :loading="previewLoading" @click="loadPreviewProducts">刷新商品数据</el-button>
+        <CategoryLivePreview :mode="positionView === 'miniprogram' ? 'miniprogram' : 'web'" :categories="hierarchyRows" :products="previewProducts" :selected-id="selectedId" :loading="previewLoading" :error="previewError" @refresh="loadPreviewProducts">{{ previewUpdated ? '商品读取时间：' + previewUpdated + '。' : '' }}</CategoryLivePreview>
+      </section>
+    </div>
+
     <el-card shadow="never">
-      <el-table :data="rows" border v-loading="loading" row-key="id">
+      <template #header>{{ selectedRow ? categoryPath(selectedRow, hierarchyRows) + ' · 共用分类资料' : '全部分类资料' }}</template>
+      <el-table :data="branchRows" border v-loading="loading" row-key="id">
         <el-table-column prop="id" label="ID" width="90" />
         <el-table-column label="所属系列" width="140">
           <template #default="{ row }">{{ row.parent_id ? hierarchyRows.find(item => item.id === row.parent_id)?.name || '父级缺失' : '顶级系列' }}</template>
@@ -53,14 +73,13 @@
         <el-table-column label="分类名称" min-width="180">
           <template #default="{ row }">
             <div class="name-cell">
-              <span>{{ row.name }}</span>
-              <el-tag v-if="row.is_nav === 1" size="small" effect="plain">导航</el-tag>
+              <el-button link type="primary" @click="selectedId = row.id">{{ categoryPath(row, hierarchyRows) }}</el-button>
             </div>
           </template>
         </el-table-column>
         <el-table-column prop="description" label="描述" min-width="220" show-overflow-tooltip />
         <el-table-column prop="sort_order" label="排序" width="100" />
-        <el-table-column prop="product_count" label="商品数" width="100" />
+        <el-table-column label="关联商品" width="120"><template #default="{ row }">{{ verifiedCounts[row.id] ?? '删除前核查' }}</template></el-table-column>
         <el-table-column label="显示状态" width="120">
           <template #default="{ row }">
             <el-tag :type="row.status === 'active' ? 'success' : 'info'">
@@ -75,7 +94,7 @@
             <el-button link :type="row.is_show === 1 ? 'warning' : 'success'" @click="handleToggle(row)">
               {{ row.is_show === 1 ? "停用" : "启用" }}
             </el-button>
-            <el-button link type="danger" :disabled="Boolean(row.product_count)" @click="handleDelete(row)">
+            <el-button link type="danger" :loading="deletingId === row.id" :disabled="deletingId !== null && deletingId !== row.id" @click="handleDelete(row)">
               删除
             </el-button>
           </template>
@@ -83,11 +102,14 @@
       </el-table>
 
       <div class="table-footer">
-        共 {{ total }} 个分类
+        当前 {{ branchRows.length }} 个分类 · 查询共 {{ total }} 个
       </div>
     </el-card>
 
-    <el-dialog v-model="dialogVisible" :title="editingId ? '编辑分类' : '新增分类'" width="560px">
+    <CategoryProductsDialog v-if="associatedCategory" :root="associatedCategory" :categories="hierarchyRows" @close="associatedCategory = null" @changed="refreshAfterProductDelete" @delete-category="handleDelete" />
+    <el-dialog v-model="dialogVisible" :title="editingRow ? '编辑共用分类 · ' + categoryPath(editingRow, hierarchyRows) : '新增共用分类'" width="min(1120px, 96vw)">
+      <el-alert title="保存将修改两端共用资料，不是某一端的专属配置" type="warning" :closable="false" class="edit-impact" />
+      <div class="category-editor-grid">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="96px">
         <el-form-item label="所属系列">
           <el-select v-model="form.parent_id" placeholder="顶级系列" clearable>
@@ -125,16 +147,23 @@
         <el-form-item v-else label="图片地址">
           <el-input v-model="form.image" placeholder="可选，用于分类封面图" />
         </el-form-item>
-        <el-form-item label="排序">
+        <el-form-item label="同级排序">
           <el-input-number v-model="form.sort_order" :min="0" :max="999999" controls-position="right" />
         </el-form-item>
         <el-form-item label="显示状态">
           <el-switch v-model="form.is_show" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" />
         </el-form-item>
-        <el-form-item label="导航显示">
+        <el-form-item label="历史导航标记">
           <el-switch v-model="form.is_nav" :active-value="1" :inactive-value="0" active-text="显示" inactive-text="隐藏" />
         </el-form-item>
+        <p class="field-note">导航标记、分类封面不控制现有两端固定导航；不同入口的实际用法请看展示位置说明。</p>
       </el-form>
+      <section class="draft-preview-panel" aria-label="分类草稿预览">
+        <el-radio-group v-model="draftMode" aria-label="草稿模拟设备"><el-radio-button value="web">网页</el-radio-button><el-radio-button value="miniprogram">小程序</el-radio-button></el-radio-group>
+        <p class="field-note">草稿：{{ draftCategory.name || '未命名分类' }} · {{ draftCategory.is_show === 1 ? '启用' : '停用' }} · 排序 {{ draftCategory.sort_order }}</p>
+        <CategoryLivePreview :mode="draftMode" :categories="hierarchyRows" :products="previewProducts" :selected-id="editingId" :draft="draftCategory" :loading="previewLoading" :error="previewError" @refresh="loadPreviewProducts" />
+      </section>
+      </div>
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="handleSubmit">保存</el-button>
@@ -144,12 +173,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
+import { useRoute } from "vue-router";
+import { categoryTree, categoryPath, categoryBranch } from '../../lib/category-structure';
+import CategoryLivePreview from '../../components/CategoryLivePreview.vue';
+import CategoryProductsDialog from '../../components/CategoryProductsDialog.vue';
+import type { PreviewProduct } from '../../lib/category-preview';
+import { targetAdminRequest } from '../../lib/target-admin-auth';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules, type UploadFile } from "element-plus";
 import {
   createAdminCategory,
   deleteAdminCategory,
   fetchAdminCategories,
+  fetchAdminProducts,
   toggleAdminCategory,
   updateAdminCategory,
   uploadAdminImages,
@@ -163,13 +199,30 @@ import { seriesKey } from "../../../../sravx/common/product-classification.mjs";
 const rows = ref<CategoryRow[]>([]);
 const hierarchyRows = ref<CategoryRow[]>([]);
 const loading = ref(false);
+const loadError = ref('');
 const saving = ref(false);
+const deletingId = ref<number | null>(null);
+const associatedCategory = ref<CategoryRow | null>(null);
+const verifiedCounts = reactive<Record<number, number>>({});
 const total = ref(0);
 const dialogVisible = ref(false);
 const editingId = ref<number | null>(null);
 const formRef = ref<FormInstance>();
 const targetMode = targetAdminCatalogModeEnabled();
-const sortedRows = computed(() => [...rows.value].sort((left, right) => Number(left.sort_order || 0) - Number(right.sort_order || 0)));
+const route = useRoute();
+const selectedId = ref<number | null>(null);
+const positionView = ref('common');
+const draftMode = ref<'web' | 'miniprogram'>('web');
+const previewProducts = ref<PreviewProduct[]>([]);
+const previewLoading = ref(false), previewError = ref(''), previewUpdated = ref('');
+watch(() => route.query.view, value => { positionView.value = value === 'web' || value === 'miniprogram' ? value : 'common'; }, { immediate: true });
+const treeRows = computed(() => categoryTree(hierarchyRows.value, rows.value));
+const selectedRow = computed(() => hierarchyRows.value.find(row => row.id === selectedId.value));
+const editingRow = computed(() => hierarchyRows.value.find(row => row.id === editingId.value));
+const selectedRoot = computed(() => selectedRow.value?.parent_id ? hierarchyRows.value.find(row => row.id === selectedRow.value?.parent_id) : selectedRow.value);
+const parentHidden = computed(() => Boolean(selectedRow.value?.parent_id && selectedRoot.value?.is_show !== 1));
+const branchRows = computed(() => categoryBranch(selectedId.value, rows.value));
+function selectCategory(node: { id: number }) { selectedId.value = node.id; }
 const parentOptions = computed(() => hierarchyRows.value.filter(row => !row.parent_id && row.id !== editingId.value && Boolean(seriesKey(row.name))));
 
 const query = reactive<CategoryQuery>({
@@ -186,6 +239,30 @@ const form = reactive<CategoryInput>({
   is_show: 1,
   is_nav: 0
 });
+const draftCategory = computed<CategoryRow>(() => ({
+  ...editingRow.value, id: editingId.value ?? -1, name: form.name,
+  parent_id: form.parent_id ?? null, description: form.description,
+  sort_order: form.sort_order ?? 0, is_show: form.is_show ?? 1,
+  status: form.is_show === 0 ? 'disabled' : 'active'
+}));
+
+async function loadPreviewProducts() {
+  if (previewLoading.value) return;
+  previewLoading.value = true; previewError.value = '';
+  try {
+    const products: PreviewProduct[] = [];
+    for (let page = 1; page <= 100; page++) {
+      // Public catalog provides signed images and the actual starting price, not private admin-only products.
+      const batch = await targetAdminRequest<PreviewProduct[]>(`/api/v1/catalog/products?page=${page}&pageSize=100`);
+      if (!Array.isArray(batch)) throw new Error('商品预览数据格式错误');
+      products.push(...batch);
+      if (batch.length < 100) { previewProducts.value = products; previewUpdated.value = new Date().toLocaleTimeString('zh-CN'); return; }
+    }
+    throw new Error('商品超过预览读取上限，请缩小数据范围');
+  } catch (error) {
+    previewError.value = error instanceof Error ? error.message : '商品预览加载失败';
+  } finally { previewLoading.value = false; }
+}
 
 const rules: FormRules<CategoryInput> = {
   name: [
@@ -212,17 +289,23 @@ function resetForm() {
 
 async function loadCategories() {
   loading.value = true;
+  loadError.value = '';
   try {
     const result = await fetchAdminCategories(query);
+    const all = query.keyword || query.is_show !== "" ? (await fetchAdminCategories()).list : result.list;
     rows.value = result.list;
-    hierarchyRows.value = query.keyword || query.is_show !== "" ? (await fetchAdminCategories()).list : result.list;
+    hierarchyRows.value = all;
     total.value = result.total;
+    if (selectedId.value !== null && !result.list.some(row => row.id === selectedId.value || row.parent_id === selectedId.value)) selectedId.value = null;
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : '分类加载失败，请重试';
   } finally {
     loading.value = false;
   }
 }
 
 function resetQuery() {
+  selectedId.value = null;
   query.keyword = "";
   query.is_show = "";
   loadCategories();
@@ -312,22 +395,47 @@ async function handleToggle(row: CategoryRow) {
 }
 
 async function handleDelete(row: CategoryRow) {
-  if (hierarchyRows.value.some(item => item.parent_id === row.id)) { ElMessage.warning("该系列仍有细分类，不能删除"); return; }
-  if (row.product_count) {
-    ElMessage.warning("该分类下仍有商品，不能删除");
-    return;
+  if (deletingId.value !== null) return;
+  const children = hierarchyRows.value.filter(item => item.parent_id === row.id);
+  if (children.length) { associatedCategory.value = row; return; }
+  deletingId.value = row.id;
+  try {
+    // Do not trust categories.product_count: older imports and writes may not maintain it.
+    // Include off-sale goods; the server checks all non-deleted products too.
+    const products = await fetchAdminProducts({ categoryId: row.id, page: 1, pageSize: 1 });
+    verifiedCounts[row.id] = products.total;
+    if (products.total > 0) {
+      associatedCategory.value = row;
+      return;
+    }
+    try {
+      await ElMessageBox.confirm(`确认删除共用分类「${categoryPath(row, hierarchyRows.value)}」？删除后两端目录将不再读取此分类。`, "删除确认", {
+        type: "warning", confirmButtonText: "确认删除", cancelButtonText: "取消"
+      });
+    } catch (action) {
+      if (action === 'cancel' || action === 'close') return;
+      throw action;
+    }
+    // Backend guards remain authoritative if products/children were added after the preflight.
+    await deleteAdminCategory(row.id);
+    associatedCategory.value = null;
+    if (selectedId.value === row.id) selectedId.value = null;
+    ElMessage.success("分类已删除");
+    await loadCategories();
+    await loadPreviewProducts();
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '分类删除失败，请稍后重试');
+  } finally {
+    deletingId.value = null;
   }
-  await ElMessageBox.confirm(`确认删除分类「${row.name}」？`, "删除确认", {
-    type: "warning",
-    confirmButtonText: "删除",
-    cancelButtonText: "取消"
-  });
-  await deleteAdminCategory(row.id);
-  ElMessage.success("分类已删除");
-  await loadCategories();
 }
 
-onMounted(loadCategories);
+async function refreshAfterProductDelete() {
+  for (const id of Object.keys(verifiedCounts)) delete verifiedCounts[Number(id)];
+  await loadCategories(); await loadPreviewProducts();
+}
+
+onMounted(() => { loadCategories(); loadPreviewProducts(); });
 </script>
 
 <style scoped>
@@ -352,21 +460,21 @@ onMounted(loadCategories);
 }
 
 .page-eyebrow { margin: 0 0 7px; color: var(--sravx-accent); font-size: 10px; font-weight: 700; letter-spacing: .14em; }
-.storefront-preview { padding: 24px; border-radius: 22px; background: #fff; box-shadow: 0 8px 28px rgba(29,29,31,.05); }
-.preview-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
-.preview-heading h3 { margin: 0; color: var(--sravx-ink); font-size: 18px; letter-spacing: -.02em; }
-.preview-heading > span { color: var(--sravx-muted); font-size: 12px; }
-.storefront-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
-.storefront-card { position: relative; overflow: hidden; min-height: 198px; border: 1px solid var(--sravx-line); border-radius: 18px; background: #fff; cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
-.storefront-card:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(29,29,31,.09); }
-.storefront-card.disabled { opacity: .58; }
-.storefront-image { height: 92px; display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, #f7eee8, #eee5dc); color: var(--sravx-accent); font-size: 34px; font-weight: 700; }
-.storefront-image img { width: 100%; height: 100%; object-fit: cover; }
-.storefront-copy { padding: 14px 16px; }
-.storefront-copy small { color: var(--sravx-accent); font-size: 10px; font-weight: 700; letter-spacing: .08em; }
-.storefront-copy strong { display: block; margin-top: 6px; color: var(--sravx-ink); font-size: 16px; }
-.storefront-copy p { display: -webkit-box; margin: 6px 0 0; overflow: hidden; color: var(--sravx-muted); font-size: 12px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.storefront-action { position: absolute; right: 14px; bottom: 13px; color: var(--sravx-accent); font-size: 12px; font-weight: 650; }
+.category-structure { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+.category-tree-panel, .category-context { padding: 22px; border: 1px solid var(--sravx-line); border-radius: 16px; background: #fff; min-width: 0; }
+.category-tree-panel h3, .context-heading h3 { margin: 0; font-size: 18px; color: var(--sravx-ink); }
+.category-tree-panel p, .field-note { color: var(--sravx-muted); font-size: 13px; line-height: 1.6; }
+.all-categories { width: 100%; margin: 8px 0 14px; }
+.category-tree-panel :deep(.el-tree-node__content) { height: 38px; }
+.category-tree-panel :deep(.el-tree-node__content:focus-visible) { outline: 2px solid var(--sravx-accent); outline-offset: -2px; }
+.context-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }
+.position-content { padding: 8px 0; font-size: 14px; line-height: 1.8; }
+.category-editor-grid { display:grid; grid-template-columns:minmax(280px, .9fr) minmax(320px, 1.1fr); gap:24px; }
+.draft-preview-panel { min-width:0; }
+.position-content h4 { margin: 12px 0; font-size: 16px; }
+.position-content p { color: var(--sravx-muted); }
+.position-content ol { padding-left: 22px; }
+.edit-impact { margin-bottom: 20px; }
 
 .page-toolbar p {
   margin: 6px 0 0;
@@ -401,6 +509,7 @@ onMounted(loadCategories);
   font-size: 14px;
 }
 
-@media (max-width: 900px) { .storefront-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 600px) { .storefront-grid { grid-template-columns: 1fr; } .preview-heading { align-items: flex-start; flex-direction: column; } }
+@media (max-width: 900px) { .category-structure { grid-template-columns: 1fr; } .category-tree-panel :deep(.el-tree) { max-height: 260px; overflow-y: auto; } }
+@media (max-width: 800px) { .category-editor-grid { grid-template-columns:1fr; } }
+@media (max-width: 600px) { .page-toolbar { align-items: flex-start; } .category-tree-panel, .category-context { padding: 16px; } .category-context :deep(.el-radio-group) { display: flex; flex-wrap: wrap; gap: 4px; } }
 </style>

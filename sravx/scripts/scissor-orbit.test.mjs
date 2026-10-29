@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
 import { showcaseScissors, wrapIndex, orbitPosition, orbitWordPosition, orbitRectsOverlap, swipeDirection, wheelStep, horizontalPosition } from '../common/scissor-orbit.mjs'
 
 test('carousel indexes wrap in both directions', () => {
@@ -65,14 +65,21 @@ test('wheel leaves the carousel at the ends and does not intercept zoom', () => 
   assert.equal(wheelStep({ deltaY: 1, deltaMode: 1 }, 2, 5), 1)
 })
 test('curated materials exist, stay in H5 public assets, and have no SKU or pricing', () => {
-  assert.equal(showcaseScissors.length, 4)
-  assert.deepEqual(showcaseScissors.map(item => item.name), ['7.0寸鱼骨剪', '6.5寸小弯剪', '7.0寸蓬蓬剪', '7.0寸弯自然剪'])
+  assert.equal(showcaseScissors.length, 13)
+  assert.equal(new Set(showcaseScissors.map(item => item.id)).size, 13)
+  assert.deepEqual(showcaseScissors.slice(0, 4).map(item => item.name), ['银色直剪', '金色直剪', '银色牙剪', '彩色牙剪'])
+  let desktopBytes = 0, mobileBytes = 0
   for (const item of showcaseScissors) {
     assert.ok(existsSync(new URL('../public' + item.image, import.meta.url)))
     assert.equal(item.price, undefined)
     assert.equal(item.productId, undefined)
     assert.equal(item.orientation, 'upright')
+    assert.match(item.image, /-900\.webp$/)
+    assert.match(item.mobileImage, /-480\.webp$/)
+    desktopBytes += statSync(new URL('../public' + item.image, import.meta.url)).size
+    mobileBytes += statSync(new URL('../public' + item.mobileImage, import.meta.url)).size
   }
+  assert.ok(desktopBytes < 500000 && mobileBytes < 225000, 'expanded collection must stay lighter than the original four PNGs')
 })
 test('component is H5-only, with cleanup, reduced motion and no order or API calls', () => {
   const page = readFileSync(new URL('../pages/index/index.vue', import.meta.url), 'utf8')
@@ -132,4 +139,33 @@ test('showcase reuses brand navigation, supports captured mouse drag and unfoldi
   assert.match(source, /@click\.capture="onViewportClick"/)
   assert.match(source, /class="showcase-product-label"/)
   assert.match(source, /copy-unfold/)
+})
+
+test('showcase decodes the group before reveal and autoplay, with mobile images and retry', () => {
+  const source = readFileSync(new URL('../components/ScissorOrbitH5.vue', import.meta.url), 'utf8')
+  assert.match(source, /waitForShowcaseImages/)
+  assert.match(source, /!this.imagesReady/)
+  assert.match(source, /cancelImageWait\?\.\(\)/)
+  assert.match(source, /images-ready/)
+  assert.match(source, /<source media="\(max-width: 700px\)"/)
+  assert.match(source, /@click="retryImages"/)
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
+  assert.ok(html.indexOf('name="viewport"') < html.indexOf('<!--route-image-preload-->'), 'mobile viewport must be known before speculative preloading')
+  assert.doesNotMatch(html, /document\.write/)
+  // Generated preload URLs and route selection are exercised in home-image-preload.test.mjs.
+})
+
+test('expanded collection keeps the central tool prominent and hides distant tools', () => {
+  for (let phase = 0; phase < 13; phase++) {
+    const selected = horizontalPosition(phase, phase, 13)
+    assert.equal(selected.x, 0)
+    assert.equal(selected.opacity, 1)
+    const positions = showcaseScissors.map((_, index) => horizontalPosition(index, phase, 13))
+    assert.ok(positions.filter(position => position.opacity > 0).length <= 4)
+    assert.ok(positions.every(position => position.scale > 0 && position.scale <= selected.scale))
+  }
+  const source = readFileSync(new URL('../components/ScissorOrbitH5.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /showcase-play|togglePlayback|↗|\/ 04/)
+  assert.match(source, /class="catalog-arrow"/)
+  assert.match(source, /this\.reducedMotion/)
 })

@@ -1,9 +1,15 @@
 // Local presentation only: these assets do not represent purchasable SKUs.
 export const showcaseScissors = [
-  { id: 'fishbone-7', name: '7.0寸鱼骨剪', detail: '细看刀身、齿型与握柄细节。', image: '/official/orbit/fishbone-7.png', orientation: 'upright' },
-  { id: 'curve-6-5', name: '6.5寸小弯剪', detail: '细看刀身曲线与握柄细节。', image: '/official/orbit/curve-6-5.png', orientation: 'upright' },
-  { id: 'fluffy-7', name: '7.0寸蓬蓬剪', detail: '细看刀身、齿型与握柄细节。', image: '/official/orbit/fluffy-7.png', orientation: 'upright' },
-  { id: 'natural-7', name: '7.0寸弯自然剪', detail: '观察弯形刀身与齿刃结构。', image: '/official/orbit/natural-7.png', orientation: 'upright' }
+  // Names describe visible appearance only; sizes/material grades need confirmation.
+  { id: 'silver-straight', name: '银色直剪', image: '/official/orbit/silver-straight-v1-900.webp', mobileImage: '/official/orbit/silver-straight-v1-480.webp', orientation: 'upright' },
+  { id: 'gold-straight', name: '金色直剪', image: '/official/orbit/gold-straight-v1-900.webp', mobileImage: '/official/orbit/gold-straight-v1-480.webp', orientation: 'upright' },
+  { id: 'silver-texture', name: '银色牙剪', image: '/official/orbit/silver-texture-v1-900.webp', mobileImage: '/official/orbit/silver-texture-v1-480.webp', orientation: 'upright' },
+  { id: 'rainbow-texture', name: '彩色牙剪', image: '/official/orbit/rainbow-texture-v1-900.webp', mobileImage: '/official/orbit/rainbow-texture-v1-480.webp', orientation: 'upright' },
+  ...[
+    ['black-gold-curve', '黑金弯剪'], ['navy-curve', '深蓝弯剪'], ['rose-texture', '玫瑰金牙剪'],
+    ['perforated-straight', '镂空直剪'], ['silver-curve', '银色弯剪'], ['gold-handle-texture', '金柄牙剪'],
+    ['navy-texture', '深蓝牙剪'], ['silver-fine-texture', '银色细齿剪'], ['blue-handle-curve', '蓝柄弯剪']
+  ].map(([id, name]) => ({ id, name, image: `/official/orbit/${id}-v1-900.webp`, mobileImage: `/official/orbit/${id}-v1-480.webp`, orientation: 'upright' }))
 ]
 
 export function wrapIndex(index, count) { return ((index % count) + count) % count }
@@ -12,8 +18,9 @@ export function wrapIndex(index, count) { return ((index % count) + count) % cou
 // The selected tool occupies the center; neighboring tools retain diagonal depth.
 export function horizontalPosition(index, phase, count, width = 1000) {
   const distance = wrapIndex(phase - index + count / 2 + .5, count) - count / 2
-  const depth = (distance + count / 2) / count
-  const edgeFade = Math.min(1, Math.max(0, (count / 2 - Math.abs(distance)) / .3))
+  // Keep only the neighboring tools visible, independent of the collection size.
+  const depth = Math.min(1, Math.max(0, (distance + 2) / 4))
+  const edgeFade = Math.min(1, Math.max(0, (2 - Math.abs(distance)) / .3))
   const focus = Math.max(0, 1 - Math.abs(distance - .5))
   return { x: (distance - .5) * width * .21, y: -distance * (width < 600 ? 42 : 72), scale: .48 + depth * .7 + focus * .48, opacity: edgeFade * (.45 + focus * .55), layer: Math.round(depth * 40 + focus * 30) + 1, tilt: 22, yaw: -18 + depth * 12 }
 }

@@ -4,13 +4,14 @@ const { mkdirSync } = require('node:fs')
 const { chromium } = require(process.env.SRAVX_BROWSER_MODULE || 'playwright')
 const base = process.env.SRAVX_WEB_TEST_URL || 'http://127.0.0.1:5181/'
 const output = process.env.SRAVX_ORBIT_SCREENSHOTS || '../.local-backup/orbit-preview/diagonal-reference'
-const names = ['7.0寸鱼骨剪', '6.5寸小弯剪', '7.0寸蓬蓬剪', '7.0寸弯自然剪']
+let names
 async function title(page, index) {
   await page.waitForFunction(expected => document.querySelector('.showcase-info h1')?.textContent === expected, names[index], { timeout: 6500 })
 }
 async function ready(page) {
   await page.locator('.showcase-viewport').waitFor()
   await page.waitForFunction(() => [...document.querySelectorAll('.showcase-item img')].every(img => img.complete && img.naturalWidth > 0))
+  await page.locator('.showcase-viewport.images-ready').waitFor()
 }
 async function fits(page) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -24,6 +25,7 @@ async function fits(page) {
   assert.ok(layout.viewportY > layout.infoY && layout.entryY > layout.viewportBottom)
 }
 ;(async () => {
+  names = (await import('../common/scissor-orbit.mjs')).showcaseScissors.map(item => item.name)
   const browser = await chromium.launch({ headless: true, executablePath: process.env.SRAVX_BROWSER_EXECUTABLE })
   const errors = [], writes = []
   try {
@@ -36,7 +38,9 @@ async function fits(page) {
     })
     await page.goto(base, { waitUntil: 'domcontentloaded' })
     await ready(page)
-    assert.equal(await page.locator('.showcase-item').count(), 4)
+    assert.equal(await page.locator('.showcase-item').count(), names.length)
+    assert.equal(await page.locator('.showcase-play').count(), 0)
+    assert.equal(await page.locator('.showcase-catalog svg.catalog-arrow').count(), 1)
     assert.equal(await page.locator('.orbit-word').count(), 0)
     await title(page, 0)
     assert.deepEqual(await page.locator('.showcase-info dd').allTextContents(), ['待补充', '待补充', '待补充'])
@@ -60,14 +64,12 @@ async function fits(page) {
     for (let index = 1; index < perspective.length; index++) {
       assert.ok(perspective[index].y < perspective[index - 1].y)
     }
-    // Actual timer, full four-item sequence and last-to-first wrap, not mocked time.
-    for (const index of [1, 2, 3, 0]) {
+    // Actual timer, full collection and last-to-first wrap, not mocked time.
+    for (const index of [...names.keys()].slice(1).concat(0)) {
       await title(page, index)
     }
     await page.waitForTimeout(600)
-    await page.getByRole('button', { name: '暂停自动展示', exact: true }).click()
-    await page.mouse.move(0, 0)
-    await page.locator('.showcase-play').evaluate(el => el.blur())
+    await page.locator('.showcase-viewport').hover()
     const pausedTitle = await page.locator('.showcase-info h1').innerText()
     await page.waitForTimeout(5000)
     assert.equal(await page.locator('.showcase-info h1').innerText(), pausedTitle)
@@ -87,7 +89,7 @@ async function fits(page) {
     await page.waitForTimeout(600)
     await page.locator('.showcase-viewport').focus()
     await page.keyboard.press('ArrowLeft')
-    await title(page, 3)
+    await title(page, names.length - 1)
     await page.waitForTimeout(600)
     await page.keyboard.press('ArrowRight')
     await title(page, 0)
@@ -127,9 +129,8 @@ async function fits(page) {
     await page.waitForTimeout(1100)
     await title(page, 1)
     assert.equal(await page.locator('.showcase-viewport.is-dragging').count(), 0)
-    await page.getByRole('button', { name: '播放自动展示', exact: true }).click()
     await page.mouse.move(0, 0)
-    await page.locator('.showcase-play').evaluate(el => el.blur())
+    await page.evaluate(() => document.activeElement?.blur())
     await title(page, 2)
     await page.locator('.showcase-viewport').hover()
     await page.waitForTimeout(600)
@@ -150,7 +151,8 @@ async function fits(page) {
     await title(mobile, 0)
     await fits(mobile)
     assert.equal(await mobile.locator('.showcase-copy h1').evaluate(el => getComputedStyle(el).animationName), 'none')
-    assert.equal(await mobile.getByRole('button', { name: '播放自动展示', exact: true }).count(), 1)
+    assert.equal(await mobile.locator('.showcase-play').count(), 0)
+    assert.match(await mobile.locator('.showcase-hint').innerText(), /手动切换/)
     await mobile.waitForTimeout(4800)
     await title(mobile, 0)
     const cdp = await mobile.context().newCDPSession(mobile)
@@ -168,7 +170,7 @@ async function fits(page) {
     await mobile.evaluate(() => window.scrollTo(0, 0))
     await mobile.screenshot({ path: output + '/mobile.png', fullPage: true })
     await mobile.setViewportSize({ width: 320, height: 568 })
-    for (let index = 0; index < 4; index++) {
+    for (let index = 0; index < names.length; index++) {
       await mobile.locator('.showcase-dot').nth(index).click()
       await title(mobile, index)
       await fits(mobile)
@@ -191,6 +193,6 @@ async function fits(page) {
     await page.waitForURL(/#\/pages\/register\/index\?mode=login/)
     assert.deepEqual(errors, [])
     assert.deepEqual(writes, [])
-    console.log(JSON.stringify({ assets: 4, autoplay: 'full cycle, pause, resume and hover passed', movement: 'diagonal, centered current product, mouse drag both ways, short drag and cancel passed', info: 'visible current name, unfolding copy and reduced motion passed', mobile: 'touch, reduced motion, 390/320px overflow passed', adjacent: 'home/reload, navbar Basic/home/login destinations passed', pageErrors: 0, businessWrites: 0, screenshots: output }))
+    console.log(JSON.stringify({ assets: names.length, autoplay: 'full cycle, hover pause and resume passed; no pause button', movement: 'diagonal, centered current product, mouse drag both ways, short drag and cancel passed', info: 'visible current name, unfolding copy and reduced motion passed', mobile: 'touch, reduced motion, all materials at 390/320px passed', adjacent: 'home/reload, navbar Basic/home/login destinations passed', pageErrors: 0, businessWrites: 0, screenshots: output }))
   } finally { await browser.close() }
 })().catch(error => { console.error(error); process.exitCode = 1 })

@@ -10,6 +10,7 @@
 <script>
 // #ifdef H5
 import ScissorOrbitH5 from '../../components/ScissorOrbitH5.vue'
+import { notifyBrandPageStart } from '../../common/brand-loading.mjs'
 // #endif
 
 export default {
@@ -17,7 +18,12 @@ export default {
   components: { ScissorOrbitH5 },
   // #endif
   methods: {
-    enterSite() { uni.reLaunch({ url: '/pages/index/index' }) }
+    enterSite() {
+      // #ifdef H5
+      notifyBrandPageStart('/pages/index/index')
+      // #endif
+      uni.reLaunch({ url: '/pages/index/index' })
+    }
   },
   onLoad() {
     // 小程序不使用官网欢迎页，保持原有首页作为启动页。

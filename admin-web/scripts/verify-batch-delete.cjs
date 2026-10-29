@@ -1,0 +1,33 @@
+const {chromium}=require(process.env.SRAVX_BROWSER_MODULE||'playwright'),assert=require('node:assert/strict');
+const base=process.env.SRAVX_ADMIN_TEST_URL||'http://127.0.0.1:5186/';
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.SRAVX_BROWSER_EXECUTABLE});try{
+ const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('sravx.target.admin.session','fixture-only'));
+ await ctx.route('**/*',r=>new URL(r.request().url()).origin===new URL(base).origin?r.continue():r.abort());
+ let products=[1,2,3].map(id=>({id,name:'模拟商品'+id,category_id:18,price:'99999',is_on_sale:id%2,stock:10}));const calls=[];let deny=true;
+ const cats=[{id:17,name:'Basic',parent_id:null,is_show:1,sort_order:0},{id:18,name:'直剪',parent_id:17,is_show:1,sort_order:0}];
+ await ctx.route('**/api/v1/**',async r=>{const req=r.request(),u=new URL(req.url());let data={id:1};
+ if(req.method()==='DELETE'){const id=Number(u.pathname.split('/').pop());calls.push(id);if(id===2&&deny)return r.fulfill({status:409,json:{success:false,error:{message:'测试关联保护'}}});products=products.filter(x=>x.id!==id);return r.fulfill({json:{success:true,data:{id}}});}
+ if(u.pathname.includes('/catalog/products'))data=[];
+ else if(u.pathname.includes('/categories'))data={list:cats,total:cats.length};
+ else if(u.pathname.includes('/admin/products'))data={list:products,total:products.length};
+ return r.fulfill({json:{success:true,data}});});
+ const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(base+'#/product/list',{waitUntil:'domcontentloaded'});await page.getByText('模拟商品3',{exact:true}).waitFor();
+ await page.locator('.el-table__header-wrapper .el-checkbox').first().click();
+ await page.getByRole('button',{name:'批量删除商品',exact:true}).click();
+ let dialog=page.getByRole('dialog',{name:'批量删除商品确认',exact:true});
+ assert.equal(await dialog.locator('tbody tr').count(),3);
+ await dialog.getByRole('button',{name:'取消',exact:true}).click();assert.deepEqual(calls,[]);
+ await page.getByRole('button',{name:'批量删除商品',exact:true}).click();
+ assert.ok(await dialog.getByRole('button',{name:'确认批量删除'}).isDisabled());
+ await dialog.getByRole('textbox',{name:'批量删除确认文字'}).fill('删除3件');
+ await dialog.getByRole('button',{name:'确认批量删除'}).click();
+ await dialog.getByText('处理结束：成功 2 件，未确认成功 1 件',{exact:true}).waitFor();await dialog.getByText('测试关联保护',{exact:true}).waitFor();assert.deepEqual(calls,[1,2,3]);
+ await dialog.getByRole('button',{name:'关闭结果'}).click();await page.getByText('已选 0 件（仅当前页）',{exact:true}).waitFor();assert.equal(products.length,1);
+ await page.goto(base+'#/category/list',{waitUntil:'domcontentloaded'});await page.locator('.el-table__body-wrapper tbody tr').filter({hasText:'Basic / 直剪'}).getByRole('button',{name:'删除',exact:true}).click();
+ const modal=page.getByRole('dialog',{name:'删除前处理 · Basic / 直剪',exact:true});await modal.getByText('模拟商品2',{exact:true}).waitFor();
+ await modal.locator('.el-table__body-wrapper .el-checkbox').first().click();await modal.getByRole('button',{name:'批量删除商品'}).click();
+ deny=false;await dialog.getByRole('textbox',{name:'批量删除确认文字'}).fill('删除1件');await dialog.getByRole('button',{name:'确认批量删除'}).click();
+ await dialog.getByText('处理结束：成功 1 件，未确认成功 0 件',{exact:true}).waitFor();await dialog.getByRole('button',{name:'关闭结果'}).click();await modal.getByText('当前分类共 0 件关联商品，含下架商品。',{exact:true}).waitFor();
+ assert.deepEqual(calls,[1,2,3,2]);assert.deepEqual(errors,[]);console.log('PASS both bulk entries, exact confirmation, cancel/no writes, partial rejection, no retries, selection clear, list refresh; synthetic API only');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

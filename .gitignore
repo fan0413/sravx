@@ -45,6 +45,8 @@ cloudbaserc.json
 # Generated/deployment scratch data and local backups
 .migration-private/
 outputs/
+output/
+tmp/
 temp_cf/
 temp_sync_backup/
 scripts/temp_*.js

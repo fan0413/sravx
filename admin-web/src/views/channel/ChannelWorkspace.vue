@@ -17,6 +17,11 @@
       </article>
     </div>
     <el-empty v-if="!entries.length && channel !== 'web'" description="当前后台模式未开放这些功能，请勿绕过既有放行开关。" />
+    <el-card v-if="channel !== 'common' && (!features.targetMode || features.catalogMode)" class="category-shortcut" shadow="never">
+      <template #header>{{ channel === 'web' ? '网页分类在哪维护？' : '小程序分类在哪维护？' }}</template>
+      <p>商品系列与剪型在通用管理维护一份。可以从这里查看本端展示位置，修改前会提示共用影响范围。</p>
+      <el-button type="primary" plain @click="router.push({ path: '/category/list', query: { view: channel } })">查看{{ channel === 'web' ? '网页' : '小程序' }}分类位置</el-button>
+    </el-card>
     <el-card class="workspace-scope" shadow="never">
       <template #header>{{ channel === 'common' ? '通用管理范围' : channel === 'web' ? '网页专属功能' : '小程序专属功能' }}</template>
       <dl v-if="channel === 'common'">
@@ -57,6 +62,8 @@ const entries = computed(() => workspaceMenuGroups(channel.value, features));
 .workspace-tools h2 { font-size: 20px; margin: 18px 0 10px; }
 .workspace-tools p { color: var(--sravx-muted); font-size: 14px; line-height: 1.6; min-height: 46px; }
 .workspace-scope dt { font-weight: 650; margin-top: 20px; }
+.category-shortcut { margin: 0 0 20px; }
+.category-shortcut p { color: var(--sravx-muted); font-size: 14px; line-height: 1.7; }
 .workspace-scope dd { margin: 8px 0 24px; color: var(--sravx-muted); line-height: 1.7; font-size: 14px; }
 @media(max-width:700px) { .workspace-heading h1 { font-size: 26px; } .workspace-tools { grid-template-columns: 1fr; } }
 </style>

@@ -27,25 +27,26 @@
         <div class="classification-fields">
         <el-form-item label="产品系列">
           <el-select v-model="selectedSeries" placeholder="先选择系列" @change="changeSeries">
-            <el-option v-for="item in SERIES_OPTIONS" :key="item.key" :label="item.label" :value="item.key" />
+            <el-option v-for="item in availableSeries" :key="item.key" :label="item.label" :value="item.key" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="selectedSeries && selectedSeries !== 'accessories'" label="工具分类">
           <el-select v-model="selectedTool" placeholder="选择直剪、牙剪等" @change="changeTool">
-            <el-option v-for="item in TOOL_OPTIONS" :key="item.key" :label="item.label" :value="item.key" />
+            <el-option v-for="item in availableTools" :key="item.key" :label="item.label" :value="item.key" />
           </el-select>
         </el-form-item>
         <el-form-item label="目录关联">
-          <el-select v-model="form.category_id" :disabled="!selectedSeries" placeholder="选择对应目录分类">
+          <el-select v-model="form.category_id" :disabled="!selectedSeries" placeholder="选择对应目录分类" @change="selectedTool = selectedSeries === 'accessories' ? '' : toolKey(categoryRows.find(item => item.id === form.category_id)?.name || '')">
             <el-option
               v-for="category in availableCategories"
               :key="category.id"
-              :label="category.name"
+              :label="(availableSeries.find(item => item.key === selectedSeries)?.label || '') + ' / ' + category.name"
               :value="category.id"
             />
           </el-select>
         </el-form-item>
         </div>
+        <el-button :loading="categoriesRefreshing" @click="refreshEditorCategories">刷新分类</el-button>
         <el-alert v-if="selectedSeries && !availableCategories.length" title="没有对应目录分类，请先在分类管理中创建；配件细分类暂不预设。" type="warning" :closable="false" />
         <el-form-item label="商品名称">
           <el-input v-model="form.name" placeholder="请输入商品名称" />
@@ -134,9 +135,9 @@
             </div>
           </div>
         </el-form-item>
-        <el-form-item label="商品详情图">
+        <el-form-item label="商品详情图（选填）">
           <div class="uploader-wrap">
-            <div class="upload-title">详情展示 <span class="upload-count">{{ detailUploadFiles.length }}/30</span></div>
+            <div class="upload-title">详情展示（选填） <span class="upload-count">{{ detailUploadFiles.length }}/30</span></div>
             <el-upload
               v-model:file-list="detailUploadFiles"
               list-type="picture-card"
@@ -149,7 +150,7 @@
             >
               <el-icon><Plus /></el-icon>
             </el-upload>
-            <div class="upload-tip">该区域用于详情页展示图片，可按顺序上传多张。</div>
+            <div class="upload-tip">选填，可不上传；需要补充详情展示时，最多上传30张。</div>
           </div>
         </el-form-item>
         </section>
@@ -385,7 +386,8 @@ import {
 import { targetAdminCatalogModeEnabled } from "../../lib/target-admin-auth";
 import type { UploadFile, UploadFiles, UploadRawFile, UploadUserFile } from "element-plus";
 import type { CategoryRow } from "../../api/types";
-import { SERIES_OPTIONS, TOOL_OPTIONS, categoriesForSeries, productClassification, readParams } from "../../../../sravx/common/product-classification.mjs";
+import { productClassification, readParams, toolKey } from "../../../../sravx/common/product-classification.mjs";
+import { editorSeries, editorTools, editorCategories } from '../../lib/editor-categories';
 import { validSellingPrice } from "../../../../sravx/common/product-price.mjs";
 
 const router = useRouter();
@@ -410,8 +412,23 @@ const originalParams = ref<Record<string, string>>({});
 const originalCardImage = ref("");
 const originalSortOrder = ref(0);
 let editorLoadVersion = 0;
-const availableCategories = computed(() => categoriesForSeries(categoryRows.value, selectedSeries.value, selectedTool.value));
-function changeSeries() { selectedTool.value = ""; form.category_id = undefined; }
+const availableSeries = computed(() => editorSeries(categoryRows.value));
+const availableTools = computed(() => editorTools(categoryRows.value, selectedSeries.value));
+const availableCategories = computed(() => editorCategories(categoryRows.value, selectedSeries.value, selectedTool.value));
+const categoriesRefreshing = ref(false);
+async function refreshEditorCategories() {
+  if (categoriesRefreshing.value) return;
+  categoriesRefreshing.value = true;
+  try {
+    categoryRows.value = await fetchCategories();
+    if (selectedSeries.value && !availableSeries.value.some(item=>item.key===selectedSeries.value)) { selectedSeries.value=''; selectedTool.value=''; form.category_id=undefined; }
+    else if (selectedSeries.value !== 'accessories' && selectedTool.value && !availableTools.value.some(item=>item.key===selectedTool.value)) { selectedTool.value=''; form.category_id=undefined; }
+    else if (form.category_id && !availableCategories.value.some(item=>item.id===form.category_id)) form.category_id=undefined;
+    return true;
+  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '分类刷新失败'); return false; }
+  finally { categoriesRefreshing.value=false; }
+}
+function changeSeries() { selectedTool.value = ""; form.category_id = undefined; if(selectedSeries.value==='accessories')changeTool(); }
 function changeTool() {
   const options = availableCategories.value;
   form.category_id = options.length === 1 ? options[0]?.id : undefined;
@@ -1029,6 +1046,7 @@ const handleDelete = async () => {
 };
 
 const handleSave = async () => {
+  if (!await refreshEditorCategories()) return;
   if (!targetAdminCatalogModeEnabled()) {
     ElMessage.warning("当前旧商品函数不能完整保存系列与细分类；请配置目标目录 API 模式后再编辑。不会自动开启迁移开关。");
     return;
@@ -1060,10 +1078,6 @@ const handleSave = async () => {
   }
   if (galleryUploadFiles.value.length === 0) {
     ElMessage.warning("请至少上传 1 张商品图片集");
-    return;
-  }
-  if (detailUploadFiles.value.length === 0) {
-    ElMessage.warning("请至少上传 1 张商品详情图");
     return;
   }
   const missingParam = needsParameters.value ? paramRows.value.find((item) => !item.value.trim()) : undefined;

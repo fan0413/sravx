@@ -4,13 +4,15 @@ import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { productClassification } from '../common/product-classification.mjs'
 const page = readFileSync(new URL('../pages/shop/index.vue', import.meta.url), 'utf8')
-test('web build declares its boot plugin and keeps the original local demo resources', () => {
+test('web build declares its boot plugin and keeps homepage demos separate from purchasable goods', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
   assert.equal(pkg.dependencies['@dcloudio/uni-h5'], pkg.dependencies['@dcloudio/uni-app'])
   assert.match(pkg.scripts['build:h5'], /prepare-h5-static/)
   const home = readFileSync(new URL('../components/SravxOfficialH5.vue', import.meta.url), 'utf8')
-  assert.match(home, /static\/official\/hero-curved-scissor\.png/)
-  assert.match(home, /static\/official\/thinning-scissor\.png/)
+  // The homepage images were intentionally replaced with the requested clean WebP materials.
+  assert.match(home, /homeImage\('navy-curve'\)/)
+  assert.match(home, /homeImage\('silver-straight'\)/)
+  assert.match(home, /SRAVX Basic/)
   assert.doesNotMatch(home, /createOrder|createPaymentOrder/)
 })
 test('web product cards show normalized minimum price and a recoverable catalog error', () => {
