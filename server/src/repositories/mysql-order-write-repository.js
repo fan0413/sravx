@@ -1,3 +1,4 @@
+import { changeSpecStock } from '../catalog/spec-inventory.js';
 import { randomUUID } from 'node:crypto';
 
 function positiveInteger(value, maximum = Number.MAX_SAFE_INTEGER) {
@@ -22,7 +23,7 @@ function output(order) {
   return Object.freeze({ orderId: Number(order.id), orderNo: order.order_no, totalAmount: String(order.total_amount), payAmount: String(order.pay_amount), status: order.status });
 }
 
-export function createMysqlOrderWriteRepository(pool) {
+export function createMysqlOrderWriteRepository(pool, { specInventory = false } = {}) {
   if (!pool || typeof pool.getConnection !== 'function') throw new Error('A transactional MySQL pool is required.');
   async function transaction(work) {
     const connection = await pool.getConnection();
@@ -98,6 +99,7 @@ export function createMysqlOrderWriteRepository(pool) {
           discountAmount = Math.min(Number(totalAmount), Number(campaign.value_fen) / 100).toFixed(2);
         }
         const payAmount = Math.max(0, Number(totalAmount) - Number(discountAmount)).toFixed(2);
+        if (specInventory && spec) await changeSpecStock(connection, productId, spec.name, -quantity);
         const [frozen] = await connection.execute(
           `UPDATE products SET stock = stock - ?, reserved_stock = reserved_stock + ?
             WHERE id = ? AND stock >= ?`, [quantity, quantity, productId, quantity]
@@ -152,8 +154,11 @@ export function createMysqlOrderWriteRepository(pool) {
         if (!order) throw problem('ORDER_NOT_FOUND');
         if (order.status === 'cancelled') return { id, status: 'cancelled', idempotent: true };
         if (order.status !== 'pending_payment') throw problem('ORDER_NOT_CANCELLABLE');
-        const [items] = await connection.execute('SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE', [id]);
-        for (const item of items) await connection.execute('UPDATE products SET stock = stock + ?, reserved_stock = GREATEST(reserved_stock - ?, 0) WHERE id = ?', [Number(item.quantity), Number(item.quantity), item.product_id]);
+        const [items] = await connection.execute(specInventory ? 'SELECT product_id, spec_desc, quantity FROM order_items WHERE order_id = ? FOR UPDATE' : 'SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE', [id]);
+        for (const item of items) {
+          await connection.execute('UPDATE products SET stock = stock + ?, reserved_stock = GREATEST(reserved_stock - ?, 0) WHERE id = ?', [Number(item.quantity), Number(item.quantity), item.product_id]);
+          if (specInventory) await changeSpecStock(connection, item.product_id, item.spec_desc, Number(item.quantity));
+        }
         if (order.used_coupon_id) await connection.execute(`UPDATE coupon_claims SET status = 'unused', reserved_order_id = NULL, reserved_at = NULL WHERE id = ? AND status = 'reserved' AND reserved_order_id = ?`, [order.used_coupon_id, id]);
         await connection.execute("UPDATE orders SET status = 'cancelled', cancel_time = NOW(), updated_at = NOW() WHERE id = ?", [id]);
         return { id, status: 'cancelled', idempotent: false };

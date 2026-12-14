@@ -107,10 +107,10 @@ test('component is H5-only, with cleanup, reduced motion and no order or API cal
   assert.doesNotMatch(component, /uni\.request|fetch\(|callFunction|createOrder|setInterval/)
 })
 
-test('diagonal sequence travels right and up, grows towards the front, and wraps invisibly', () => {
+test('next items travel left and up, grow towards the front, and wrap invisibly', () => {
   const phases = [0, .25, .5, .75, 1].map(phase => horizontalPosition(1, phase, 4, 1000))
   for (let index = 1; index < phases.length; index++) {
-    assert.ok(phases[index].x > phases[index - 1].x)
+    assert.ok(phases[index].x < phases[index - 1].x)
     assert.ok(phases[index].y < phases[index - 1].y)
     assert.ok(phases[index].scale > phases[index - 1].scale)
   }

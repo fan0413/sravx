@@ -20,7 +20,24 @@ export function seriesKey(value) {
 }
 export function toolKey(value) {
   const text = String(value || '').trim()
+  if (/^category-[1-9]\d{0,14}$/.test(text)) return text
   return TOOL_OPTIONS.find(item => item.key === text || item.label === text)?.key || ''
+}
+export function categoryToolKey(category) {
+  if (!category) return ''
+  return toolKey(category.name) || (category.parent_id && Number.isSafeInteger(Number(category.id)) && Number(category.id) > 0 ? `category-${category.id}` : '')
+}
+export function catalogToolOptions(categories, series = '') {
+  const options = TOOL_OPTIONS.map(item => ({ ...item })), seen = new Set(options.map(item => item.key))
+  const rows = [...categories].sort((a,b) => (a.sort_order || 0) - (b.sort_order || 0) || a.id - b.id)
+  for (const row of rows) {
+    const parent = categories.find(item => item.id === row.parent_id)
+    const owner = categorySeries(row, categories)
+    if (row.is_show === 0 || !parent || parent.is_show === 0 || owner === 'accessories' || !owner || (series && series !== 'all' && owner !== series)) continue
+    const key = categoryToolKey(row)
+    if (key && !seen.has(key)) { options.push({ key, label: row.name }); seen.add(key) }
+  }
+  return options
 }
 export function categorySeries(category, categories) {
   const seen = new Set()
@@ -39,7 +56,8 @@ export function categoriesForSeries(categories, series, tool = '') {
     if (owner && owner !== series) return false
     if (seriesKey(category.name)) return series === 'accessories'
     if (series === 'accessories') return owner === series
-    return Boolean(toolKey(category.name)) && (!tool || toolKey(category.name) === tool)
+    const key = toolKey(category.name) || (owner === series ? categoryToolKey(category) : '')
+    return Boolean(key) && (!tool || key === tool)
   })
 }
 export function productClassification(product = {}, categories = []) {
@@ -49,7 +67,7 @@ export function productClassification(product = {}, categories = []) {
   const text = [product.name, product.short_name, product.displayName, product.desc, product.description, product.series_name, product.categoryName, product.category_name].filter(Boolean).join(' ')
   const series = seriesKey(params['目录系列']) || seriesKey(product.series) || categorySeries(category, categories) ||
     SERIES_OPTIONS.find(item => item.key === 'accessories' ? /配件|套装|收纳|养护|保养|服务/.test(text) : new RegExp(`\\b${item.key}\\b`, 'i').test(text))?.key || ''
-  const tool = series === 'accessories' ? 'accessories' : toolKey(params['目录分类']) || toolKey(product.tool_group) || toolKey(category?.name) ||
+  const tool = series === 'accessories' ? 'accessories' : toolKey(params['目录分类']) || toolKey(product.tool_group) || categoryToolKey(category) ||
     TOOL_OPTIONS.find(item => text.includes(item.label))?.key || (/柳叶剪|莲蓬剪|魔术剪/.test(text) ? 'texturizing' : 'other')
   return { series, tool }
 }

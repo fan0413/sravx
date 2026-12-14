@@ -1090,7 +1090,7 @@ export function createServer({ sessionSecret, catalogRepository = new EmptyCatal
           const resolve = async (id) => { if (!id) return null; const media = await mediaIntentRepository.getConfirmed({ adminAccountId: session.subject, id }); if (!media || !media.objectKey.startsWith('catalog/products/')) throw new Error('Unverified media.'); return media.objectKey; };
           const resolveMany = async (ids) => Promise.all(ids.map(resolve));
           return send(response, 201, { success: true, data: await adminCatalogRepository.createProduct({ ...input, coverImage: await resolve(input.coverImageIntentId), images: await resolveMany(input.imageIntentIds), detailImages: await resolveMany(input.detailImageIntentIds), scissorsCardImage: await resolve(input.scissorsCardImageIntentId), specs: await Promise.all(input.specs.map(async (spec) => ({ ...spec, image: await resolve(spec.imageIntentId), cardImage: await resolve(spec.cardImageIntentId) }))) }) });
-        } catch { const result = error('INVALID_REQUEST', '商品、规格、履约信息或关联图片无效', 400); return send(response, result.status, result.body); }
+        } catch (cause) { const messages = { SPEC_STOCK_REQUIRED: '请为每个规格填写有效可售库存', DUPLICATE_SPEC_NAME: '规格名称不能重复', SPEC_WITH_STOCK_CANNOT_REMOVE: '有库存的规格不能删除或改名，请先核对并清零库存', SPEC_WITH_ORDERS_CANNOT_REMOVE: '有未完成订单的规格不能删除或改名' }; const result = error('INVALID_REQUEST', messages[cause?.message] || '商品、规格、履约信息或关联图片无效', 400); return send(response, result.status, result.body); }
       }
       const productDetail = /^\/api\/v1\/admin\/products\/(\d+)$/.exec(url.pathname);
       const productStock = /^\/api\/v1\/admin\/products\/(\d+)\/stock$/.exec(url.pathname);
@@ -1155,7 +1155,7 @@ export function createServer({ sessionSecret, catalogRepository = new EmptyCatal
             specs: await Promise.all(input.specs.map(async (spec) => ({ ...spec, image: await resolve(spec.image), cardImage: await resolve(spec.cardImage) })))
           })) { const result = error('NOT_FOUND', '商品不存在', 404); return send(response, result.status, result.body); }
           return send(response, 200, { success: true, data: { id: Number(productDetail[1]) } });
-        } catch { const result = error('INVALID_REQUEST', '商品、规格、履约信息或关联图片无效', 400); return send(response, result.status, result.body); }
+        } catch (cause) { const messages = { SPEC_STOCK_REQUIRED: '请为每个规格填写有效可售库存', DUPLICATE_SPEC_NAME: '规格名称不能重复', SPEC_WITH_STOCK_CANNOT_REMOVE: '有库存的规格不能删除或改名，请先核对并清零库存', SPEC_WITH_ORDERS_CANNOT_REMOVE: '有未完成订单的规格不能删除或改名' }; const result = error('INVALID_REQUEST', messages[cause?.message] || '商品、规格、履约信息或关联图片无效', 400); return send(response, result.status, result.body); }
       }
       if (productDetail && request.method === 'DELETE') {
         if (!adminCatalogRepository || typeof adminCatalogRepository.deleteProduct !== 'function') { const result = error('ADMIN_CATALOG_NOT_READY', '后台目录服务尚未配置', 503); return send(response, result.status, result.body); }

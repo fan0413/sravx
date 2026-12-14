@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { productClassification } from '../common/product-classification.mjs';
+import { dragScroll } from '../common/horizontal-gestures.mjs';
 
 const source = fs.readFileSync(new URL('../pages/shop/index.vue', import.meta.url), 'utf8');
 test('mini shop keeps one horizontal category strip and prevents chip shrinking', () => {
@@ -17,7 +18,7 @@ test('mini shop keeps one horizontal category strip and prevents chip shrinking'
 
 test('single category strip selects all matching goods in the current series, not duplicated subcategories', () => {
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '').replace('export default', 'globalThis.component =');
-  const context = { api: { productImage: () => '' }, productClassification, SravxPageBack: {}, SravxH5GlobalNav: {} };
+  const context = { api: { productImage: () => '' }, productClassification, dragScroll, SravxPageBack: {}, SravxH5GlobalNav: {} };
   vm.createContext(context); vm.runInContext(script, context);
   const component = context.component, page = { ...component.data(), activeSeries: 'basic' };
   for (const [key, fn] of Object.entries(component.computed)) Object.defineProperty(page, key, { get: fn.bind(page) });

@@ -37,12 +37,12 @@
 import { computed, ref, watch } from 'vue';
 import type { CategoryRow } from '../api/types';
 import { previewCategories, visiblePreviewProducts, type PreviewProduct } from '../lib/category-preview';
-import { productClassification, seriesKey } from '../../../sravx/common/product-classification.mjs';
+import { productClassification, seriesKey, catalogToolOptions } from '../../../sravx/common/product-classification.mjs';
 const props = defineProps<{ mode: 'web' | 'miniprogram'; categories: CategoryRow[]; products: PreviewProduct[]; selectedId: number | null; draft?: CategoryRow | null; loading: boolean; error: string }>();
 defineEmits<{ refresh: [] }>();
 const activeSeries = ref(''), activeTool = ref(''), detailId = ref<number | null>(null);
 const seriesOptions = [{key:'basic',label:'Basic'},{key:'pro',label:'Pro'},{key:'master',label:'Master'},{key:'accessories',label:'配件'}];
-const tools = [{key:'',label:'全部'},{key:'straight',label:'直剪'},{key:'curved',label:'弯剪'},{key:'thinning',label:'牙剪'},{key:'fishbone',label:'鱼骨剪'},{key:'texturizing',label:'造型剪'}];
+const tools = computed(() => [{key:'',label:'全部'}, ...catalogToolOptions(categories.value, activeSeries.value)]);
 const categories = computed(() => previewCategories(props.categories, props.draft));
 const visible = computed(() => props.draft?.id === -1 ? [] : visiblePreviewProducts(props.products, categories.value));
 const classify = (product: PreviewProduct) => productClassification({ ...product }, categories.value);

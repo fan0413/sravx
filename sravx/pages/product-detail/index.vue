@@ -88,7 +88,7 @@ if(!this.loading&&this.product&&Date.parse(this.product.media_expires_at)<=Date.
     if(this.isStructured(this.product)&&!api.structuredCheckoutEnabled()){uni.showToast({title:'该商品的规格购买暂未开放',icon:'none'});return}
     try{
       const color=this.colorOptions.find(item=>item.name===this.selectedColor);
-      const stock=selectionStock(this.product,this.currentSku);
+      const stock=selectionStock(this.product,this.currentSku,this.selected());
       if(stock!==null&&stock<1)throw new Error('当前规格暂不可购买');
       cart.add(purchaseItem(this.product,this.selected(),null,1,this.protectOffer,this.protectSelected));
       uni.showToast({title:'已加入购物袋',icon:'success'});

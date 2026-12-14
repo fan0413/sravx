@@ -368,6 +368,7 @@ export interface AdminUserDetailResult {
 }
 
 export interface CreateProductSpecInput {
+  stock?: number;
   name: string;
   sku?: string;
   image?: string;
@@ -2086,6 +2087,7 @@ export async function createAdminProduct(payload: CreateProductInput): Promise<{
         imageIntentId: targetMediaIntentId(spec.image),
         cardImageIntentId: targetMediaIntentId(spec.card_image),
         price: spec.price,
+        stock: spec.stock,
         sortOrder: spec.sort_order,
         shippingType: spec.shipping_type,
         shipDeadlineDays: spec.ship_deadline_days,
@@ -2207,7 +2209,7 @@ function targetProductUpdateBody(payload: CreateProductInput) {
     coverImage: targetProductMediaReference(payload.cover_image), images: targetProductMediaReferences(payload.images), detailImages: targetProductMediaReferences(payload.detail_images), scissorsCardImage: targetProductMediaReference(payload.scissors_card_image),
     params: payload.params, series: payload.params?.['目录系列'], toolGroup: payload.params?.['目录分类'], stock: payload.stock, warrantyMonths: payload.warranty_months, hasSpec: payload.has_spec, sortOrder: payload.sort_order, isOnSale: payload.is_on_sale, isRecommend: payload.is_recommend, allowCoupon: payload.allow_coupon,
     shippingType: primarySpec.shipping_type, shipDeadlineDays: primarySpec.ship_deadline_days, shippingPromise: primarySpec.shipping_promise, shippingDelayReason: primarySpec.shipping_delay_reason, shippingNote: primarySpec.shipping_note,
-    specs: (payload.specs || []).map((spec) => ({ name: spec.name, sku: spec.sku, image: targetProductMediaReference(spec.image), cardImage: targetProductMediaReference(spec.card_image), price: spec.price, sortOrder: spec.sort_order, shippingType: spec.shipping_type, shipDeadlineDays: spec.ship_deadline_days, shippingPromise: spec.shipping_promise, shippingDelayReason: spec.shipping_delay_reason, shippingNote: spec.shipping_note }))
+    specs: (payload.specs || []).map((spec) => ({ name: spec.name, sku: spec.sku, image: targetProductMediaReference(spec.image), cardImage: targetProductMediaReference(spec.card_image), stock: spec.stock, price: spec.price, sortOrder: spec.sort_order, shippingType: spec.shipping_type, shipDeadlineDays: spec.ship_deadline_days, shippingPromise: spec.shipping_promise, shippingDelayReason: spec.shipping_delay_reason, shippingNote: spec.shipping_note }))
   };
 }
 /** 读取后台商品详情用于编辑。 */

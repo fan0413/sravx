@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import * as selection from '../common/web-purchase.mjs';
 import { catalogProduct } from '../common/product-classification.mjs';
+import { swipeGallery } from '../common/horizontal-gestures.mjs';
 
 function componentFor(product, enabled = false) {
   const source = fs.readFileSync(new URL('../components/SravxProductPurchaseH5.vue', import.meta.url), 'utf8').match(/<script>([\s\S]*?)<\/script>/)[1]
     .replace(/^import .*$/gm, '').replace('export default', 'globalThis.component =');
   const added = [], saved = new Map(); let reads = 0;
-  const context = { ...selection, SravxH5GlobalNav: {}, BuyButton: {}, api: { getProductDetail: async () => { reads++; return catalogProduct(product); }, structuredCheckoutEnabled: () => enabled }, cart: { add: item => added.push(item) }, uni: { getStorageSync: key => saved.get(key), setStorageSync: (key, value) => saved.set(key, value), navigateTo() {} }, document: { hidden: false } };
+  const context = { ...selection, swipeGallery, SravxH5GlobalNav: {}, BuyButton: {}, api: { getProductDetail: async () => { reads++; return catalogProduct(product); }, structuredCheckoutEnabled: () => enabled }, cart: { add: item => added.push(item) }, uni: { getStorageSync: key => saved.get(key), setStorageSync: (key, value) => saved.set(key, value), navigateTo() {} }, document: { hidden: false } };
   vm.createContext(context); vm.runInContext(source, context);
   const component = context.component, page = { ...component.data(), productId: String(product.id) };
   for (const [key, fn] of Object.entries(component.methods)) page[key] = fn.bind(page);

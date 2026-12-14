@@ -5,7 +5,7 @@ function positiveInteger(value, fallback = null) {
   return Number.isInteger(number) && number > 0 ? number : fallback;
 }
 
-export function createMysqlCatalogRepository(pool, { structuredCatalog = false, normalizedCatalog = false } = {}) {
+export function createMysqlCatalogRepository(pool, { structuredCatalog = false, normalizedCatalog = false, specInventory = false } = {}) {
   if (!pool || typeof pool.execute !== 'function') throw new Error('A MySQL pool is required.');
   const classification = classificationSql(normalizedCatalog);
   const legacyPrice = `CASE WHEN EXISTS (SELECT 1 FROM product_specs ps WHERE ps.product_id = p.id)
@@ -93,6 +93,10 @@ export function createMysqlCatalogRepository(pool, { structuredCatalog = false, 
          FROM product_specs WHERE product_id = ? ORDER BY sort_order ASC, id ASC`,
         [id]
       );
+      if (specInventory) {
+        const [inventory] = await pool.execute('SELECT spec_name, stock FROM product_spec_inventory WHERE product_id = ?', [id]);
+        for (const spec of specs) spec.stock = inventory.find(row => row.spec_name.toLocaleLowerCase() === spec.name.toLocaleLowerCase())?.stock ?? null;
+      }
       if (!structuredCatalog) return { ...product, specs };
       const [[models], [colors], [skus], [media], [offers]] = await Promise.all([
         pool.execute('SELECT id, name, sort_order FROM product_models WHERE product_id = ? ORDER BY sort_order ASC, id ASC', [id]),

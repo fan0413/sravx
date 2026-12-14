@@ -11,8 +11,8 @@ export function priceValue(value) {
 }
 export function priceText(value) { const price = priceValue(value); return price === null ? '价格待公布' : `RMB ${price.toFixed(2)}` }
 export function hasStructuredCatalog(product) { return Array.isArray(product?.skus) && Array.isArray(product?.models) && Array.isArray(product?.colors) }
-export function selectionStock(product, sku = null) {
-  const raw = hasStructuredCatalog(product) ? sku?.available : product?.stock;
+export function selectionStock(product, sku = null, model = null) {
+  const raw = hasStructuredCatalog(product) ? sku?.available : (model?.stock ?? product?.stock);
   if (!hasStructuredCatalog(product) && raw === undefined) return null;
   const number = Number(raw);
   return raw !== null && raw !== '' && Number.isInteger(number) && number >= 0 ? number : 0;
@@ -39,7 +39,7 @@ export function modelOptions(product) {
     return { ...model, key: `model-${model.id}`, name: String(model.name), price: skus.length ? Math.min(...skus.map(sku => Number(sku.price_fen) / 100)) : null, available: Number(product.is_on_sale ?? 1) !== 0 && skus.length > 0 }
   })
   const specs = Array.isArray(product.specs) && product.specs.length ? product.specs : [{ name: product.model || '标准型号', price: product.price }]
-  return specs.map((spec, index) => ({ ...spec, key: `spec-${index}`, name: String(spec.name || product.model || '标准型号'), price: priceValue(spec.price), available: Number(product.is_on_sale ?? 1) !== 0 && priceValue(spec.price) !== null && (selectionStock(product) === null || selectionStock(product) > 0) }))
+  return specs.map((spec, index) => ({ ...spec, key: `spec-${index}`, name: String(spec.name || product.model || '标准型号'), price: priceValue(spec.price), available: Number(product.is_on_sale ?? 1) !== 0 && priceValue(spec.price) !== null && (selectionStock(product, null, spec) === null || selectionStock(product, null, spec) > 0) }))
 }
 export function colorOptions(product) {
   let params = product.params || {}
@@ -63,7 +63,7 @@ export function purchaseItem(product, model, color, quantity, protectOffer, prot
   const price = selectionPrice(product, model)
   if (price === null) throw new Error('当前规格暂不可购买')
   if (Number(product.is_on_sale ?? 1) === 0) throw new Error('商品已下架')
-  const stock = selectionStock(product, sku)
+  const stock = selectionStock(product, sku, model)
   if (stock !== null && quantity > stock) throw new Error('选择数量超过可售库存')
   if (protectSelected && (!protectOffer || protectOffer.displayOnly !== true)) throw new Error('该服务暂未开放购买')
   const skuImage = /^(https?:\/\/|\/static\/)/.test(sku?.image_object_key || '') ? sku.image_object_key : ''

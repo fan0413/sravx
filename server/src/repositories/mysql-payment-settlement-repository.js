@@ -1,6 +1,8 @@
+import { changeSpecStock } from '../catalog/spec-inventory.js';
+
 function validText(value, maximum) { return typeof value === 'string' && value.length > 0 && value.length <= maximum; }
 
-export function createMysqlPaymentSettlementRepository(pool, { structuredCheckout = false } = {}) {
+export function createMysqlPaymentSettlementRepository(pool, { structuredCheckout = false, specInventory = false } = {}) {
   if (!pool || typeof pool.getConnection !== 'function') throw new Error('A MySQL pool is required.');
   return Object.freeze({
     async settleTransaction({ outTradeNo, transactionId }) {
@@ -22,7 +24,7 @@ export function createMysqlPaymentSettlementRepository(pool, { structuredCheckou
         const [items] = await connection.execute(
           structuredCheckout
             ? 'SELECT product_id, sku_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE'
-            : 'SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE',
+            : specInventory ? 'SELECT product_id, spec_desc, quantity FROM order_items WHERE order_id = ? FOR UPDATE' : 'SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE',
           [order.id]
         );
         for (const item of items) {
@@ -86,7 +88,7 @@ export function createMysqlPaymentSettlementRepository(pool, { structuredCheckou
         if (refund.order_status_snapshot === 'paid' && !refund.ship_time && !refund.logistics_no && !refund.logistics_company) {
           const [items] = await connection.execute(structuredCheckout
             ? 'SELECT product_id, sku_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE'
-            : 'SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE', [refund.order_id]);
+            : specInventory ? 'SELECT product_id, spec_desc, quantity FROM order_items WHERE order_id = ? FOR UPDATE' : 'SELECT product_id, quantity FROM order_items WHERE order_id = ? FOR UPDATE', [refund.order_id]);
           for (const item of items) {
             const quantity = Number(item.quantity);
             if (!Number.isSafeInteger(quantity) || quantity < 1) throw new Error('ORDER_INVENTORY_NOT_FOUND');
@@ -97,6 +99,7 @@ export function createMysqlPaymentSettlementRepository(pool, { structuredCheckou
             }
             const [restored] = await connection.execute('UPDATE products SET stock = stock + ?, sales_count = GREATEST(IFNULL(sales_count, 0) - ?, 0) WHERE id = ?', [sku ? 0 : quantity, quantity, item.product_id]);
             if (restored.affectedRows !== 1) throw new Error('ORDER_INVENTORY_NOT_FOUND');
+            if (specInventory && !sku) await changeSpecStock(connection, item.product_id, item.spec_desc, quantity);
           }
         }
         await connection.execute("UPDATE order_refund_requests SET status = 'refunded', approved_at = IFNULL(approved_at, NOW()), updated_at = NOW() WHERE id = ?", [refund.id]);

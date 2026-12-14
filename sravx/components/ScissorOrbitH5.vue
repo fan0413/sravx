@@ -162,7 +162,7 @@ export default {
       if (!this.dragging) return
       event.preventDefault()
       this.suppressClick = true
-      this.displayRotation = start.phase + Math.max(-1, Math.min(1, dx / (this.viewportWidth * .21)))
+      this.displayRotation = start.phase - Math.max(-1, Math.min(1, dx / (this.viewportWidth * .21)))
     },
     onPointerUp(event) { this.finishDrag(event, false) },
     onPointerCancel(event) { this.finishDrag(event, true) },
@@ -171,7 +171,7 @@ export default {
       if (!start || event.pointerId !== start.id) return
       const dx = event.clientX - start.x, dy = event.clientY - start.y
       const switchTool = !cancelled && this.dragging && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.2
-      const target = switchTool ? Math.round(start.phase) + Math.sign(dx) : start.target
+      const target = switchTool ? Math.round(start.phase) - Math.sign(dx) : start.target
       this.dragStart = null
       this.dragging = false
       if (this.viewportElement.hasPointerCapture(start.id)) this.viewportElement.releasePointerCapture(start.id)
@@ -184,7 +184,7 @@ export default {
     step(direction) { if (!this.imagesReady) return; this.rotation += direction; this.schedulePlayback() },
     selectItem(index) {
       if (!this.imagesReady) return
-      // Forward-only dot selection keeps left-to-right motion across the seam.
+      // Forward-only selection preserves next-item motion across the seam.
       this.rotation += wrapIndex(index - wrapIndex(this.rotation, this.items.length), this.items.length)
       this.schedulePlayback()
     },

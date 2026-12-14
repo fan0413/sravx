@@ -62,7 +62,7 @@ async function fits(page) {
     assert.equal(await page.locator('.nav').count(), 1)
     assert.match(await page.locator('.showcase-copy h1').evaluate(el => getComputedStyle(el).animationName), /^copy-unfold/)
     for (let index = 1; index < perspective.length; index++) {
-      assert.ok(perspective[index].y < perspective[index - 1].y)
+      assert.ok(perspective[index].y > perspective[index - 1].y)
     }
     // Actual timer, full collection and last-to-first wrap, not mocked time.
     for (const index of [...names.keys()].slice(1).concat(0)) {
@@ -80,7 +80,7 @@ async function fits(page) {
     const middle = await incoming.evaluate(el => { const m = new DOMMatrix(getComputedStyle(el).transform); return { x: m.m41, y: m.m42, scale: Math.hypot(m.m11, m.m12, m.m13) } })
     await page.waitForTimeout(850)
     const final = await incoming.evaluate(el => { const m = new DOMMatrix(getComputedStyle(el).transform); return { x: m.m41, y: m.m42, scale: Math.hypot(m.m11, m.m12, m.m13) } })
-    assert.ok(before.x < middle.x && middle.x < final.x)
+    assert.ok(before.x > middle.x && middle.x > final.x)
     assert.ok(before.y > middle.y && middle.y > final.y)
     assert.ok(before.scale < middle.scale && middle.scale < final.scale)
     await title(page, 1)
@@ -106,9 +106,9 @@ async function fits(page) {
     await page.mouse.move(dragX + 160, dragY, { steps: 12 })
     assert.equal(await page.locator('.showcase-viewport.is-dragging').count(), 1)
     await page.mouse.up()
-    await title(page, 2)
+    await title(page, 0)
     await page.waitForTimeout(1100)
-    await title(page, 2)
+    await title(page, 0)
     await page.mouse.move(dragX, dragY)
     await page.mouse.down()
     await page.mouse.move(dragX - 160, dragY, { steps: 12 })

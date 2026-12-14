@@ -1,3 +1,4 @@
+import { changeSpecStock } from '../catalog/spec-inventory.js';
 import { randomUUID } from 'node:crypto';
 
 function positive(value, maximum = Number.MAX_SAFE_INTEGER) { const number = Number(value); return Number.isSafeInteger(number) && number > 0 && number <= maximum ? number : null; }
@@ -7,7 +8,7 @@ function error(code) { const cause = new Error(code); cause.code = code; return 
 function orderNo() { return `SG${Date.now()}${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`; }
 function view(record, { idempotent = false } = {}) { const snapshot = parse(record.gift_snapshot); return { recordId: Number(record.id), giftType: record.gift_type, title: record.gift_title, fulfillmentStatus: record.fulfillment_status, orderId: record.order_id ? Number(record.order_id) : null, orderNo: record.order_no || '', userCouponId: record.user_coupon_id ? Number(record.user_coupon_id) : null, points: Number(record.points_change) || 0, nextAction: record.fulfillment_status === 'pending_address' ? 'select_address' : record.order_id ? 'order_detail' : record.gift_type === 'coupon' ? 'coupon_list' : record.gift_type === 'points' ? 'points_mall' : '', snapshot, idempotent }; }
 
-export function createMysqlGiftCardRepository(pool) {
+export function createMysqlGiftCardRepository(pool, { specInventory = false } = {}) {
   if (!pool || typeof pool.getConnection !== 'function') throw new Error('A transactional MySQL pool is required.');
   async function transaction(work) { const connection = await pool.getConnection(); try { await connection.beginTransaction(); const result = await work(connection); await connection.commit(); return result; } catch (cause) { await connection.rollback(); throw cause; } finally { connection.release(); } }
   async function user(connection, id) { const [[row]] = await connection.execute('SELECT id, openid, points, total_points FROM users WHERE id = ? LIMIT 1 FOR UPDATE', [id]); if (!row) throw error('USER_NOT_FOUND'); return row; }
@@ -18,11 +19,13 @@ export function createMysqlGiftCardRepository(pool) {
   async function createGiftOrder(connection, userRow, payload, addressRow) {
     const productId = positive(payload.productId ?? payload.product_id); const quantity = positive(payload.quantity ?? 1, 99); const specName = typeof payload.selectedSpecName === 'string' ? payload.selectedSpecName.trim().slice(0, 100) : '';
     if (!productId || !quantity) throw error('GIFT_PRODUCT_INVALID');
-    const [[product]] = await connection.execute('SELECT id, name, price, cover_image, stock, is_on_sale, deleted_at FROM products WHERE id = ? LIMIT 1 FOR UPDATE', [productId]);
+    const [[product]] = await connection.execute('SELECT id, name, price, has_spec, cover_image, stock, is_on_sale, deleted_at FROM products WHERE id = ? LIMIT 1 FOR UPDATE', [productId]);
     if (!product || Number(product.is_on_sale) !== 1 || product.deleted_at) throw error('GIFT_PRODUCT_UNAVAILABLE');
+    if (specInventory && Number(product.has_spec) === 1 && !specName) throw error('GIFT_PRODUCT_SPEC_NOT_FOUND');
     let price = Number(product.price); let sku = null;
     if (specName) { const [[spec]] = await connection.execute('SELECT sku, price FROM product_specs WHERE product_id = ? AND name = ? LIMIT 1 FOR UPDATE', [productId, specName]); if (!spec) throw error('GIFT_PRODUCT_SPEC_NOT_FOUND'); sku = spec.sku || null; if (spec.price !== null) price = Number(spec.price); }
     if (!Number.isFinite(price) || price < 0) throw error('GIFT_PRODUCT_INVALID');
+    if (specInventory) await changeSpecStock(connection, productId, specName, -quantity);
     const [stock] = await connection.execute('UPDATE products SET stock = stock - ?, sales_count = IFNULL(sales_count, 0) + ? WHERE id = ? AND stock >= ?', [quantity, quantity, productId, quantity]);
     if (stock.affectedRows !== 1) throw error('GIFT_PRODUCT_OUT_OF_STOCK');
     const total = (price * quantity).toFixed(2); const no = orderNo();

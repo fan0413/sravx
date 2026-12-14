@@ -74,8 +74,8 @@
           {{ getCategoryName(row.category_id) }}
         </template>
       </el-table-column>
-      <el-table-column prop="price" label="售价" width="110" />
-      <el-table-column prop="stock" label="库存" width="100" />
+      <el-table-column prop="price" label="规格起价" width="110" />
+      <el-table-column prop="stock" label="可售库存合计" width="100" />
       <el-table-column prop="sales_count" label="销量" width="100" />
       <el-table-column label="发货" min-width="190">
         <template #default="{ row }">
@@ -136,7 +136,7 @@
           </template>
           <template v-else>
             <el-button link type="primary" @click="router.push(`/product/edit/${row.id}`)">编辑商品</el-button>
-            <el-button link type="primary" @click="handleRestock(row)">设置库存</el-button>
+            <el-button link type="primary" @click="router.push(`/product/edit/${row.id}#editor-specs`)">规格库存</el-button>
             <el-button link type="danger" :disabled="batchBusy" @click="handleDelete(row)">删除商品</el-button>
           </template>
         </template>
@@ -160,7 +160,7 @@
 import { onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage, ElMessageBox } from "element-plus";
-import { deleteAdminProduct, fetchAdminProducts, fetchCategories, resolveAdminFileUrls, restockAdminProduct } from "../../api/admin";
+import { deleteAdminProduct, fetchAdminProducts, fetchCategories, resolveAdminFileUrls } from "../../api/admin";
 import type { CategoryRow, ProductRow } from "../../api/admin";
 import { targetAdminCatalogModeEnabled } from "../../lib/target-admin-auth";
 import BatchDeleteProducts from '../../components/BatchDeleteProducts.vue';
@@ -270,30 +270,6 @@ const handleReset = async () => {
 const handlePageChange = async (page: number) => {
   query.page = page;
   await loadRows();
-};
-
-const handleRestock = async (row: ProductRow) => {
-  try {
-    const { value } = await ElMessageBox.prompt(`请输入目标库存值（商品：${row.name}）`, "设置库存", {
-      confirmButtonText: "确认",
-      cancelButtonText: "取消",
-      inputType: "number",
-      inputValue: String(row.stock ?? 0),
-      inputValidator: (val: string) => {
-        const stock = Math.floor(Number(val));
-        if (!Number.isFinite(stock) || stock < 0) return "请输入大于等于0的整数";
-        return true;
-      }
-    });
-    const stock = Math.floor(Number(value));
-    if (!Number.isFinite(stock) || stock < 0) return;
-    await restockAdminProduct(Number(row.id), stock);
-    ElMessage.success("库存更新成功");
-    await loadRows();
-  } catch (error) {
-    if (error === "cancel" || error === "close") return;
-    ElMessage.error(error instanceof Error ? error.message : "库存更新失败");
-  }
 };
 
 const handleDelete = async (row: ProductRow) => {

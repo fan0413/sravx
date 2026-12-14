@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
 import { productClassification } from '../common/product-classification.mjs'
+import { dragScroll } from '../common/horizontal-gestures.mjs'
 const page = readFileSync(new URL('../pages/shop/index.vue', import.meta.url), 'utf8')
 test('web build declares its boot plugin and keeps homepage demos separate from purchasable goods', () => {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
@@ -26,7 +27,7 @@ test('failed catalog reads stay explicit, do not turn demo content into backend 
   const source = page.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '').replace('export default', 'globalThis.component =')
   const context = vm.createContext({
     api: { asList: x => x, getCategoryList: async () => { if (failed) throw new Error('synthetic failure'); return [{id:11,name:'直剪'}] }, getAllProducts: async () => [] },
-    productClassification, SravxPageBack: {}, SravxH5GlobalNav: {}, uni: { showToast() {} }
+    productClassification, dragScroll, SravxPageBack: {}, SravxH5GlobalNav: {}, uni: { showToast() {} }
   })
   vm.runInContext(source, context)
   const state = context.component.data()

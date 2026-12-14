@@ -59,6 +59,11 @@ scripts/mcp_deploy.js
 
 # Primary E-drive workspace: private backups and generated output
 .local-backup/
+# One-off production execution records use machine-specific paths; retain locally.
+/scripts/publish-dynamic-categories-api.py
+/scripts/publish-dynamic-categories-front.py
+/scripts/publish-showcase-direction.py
+/scripts/stage-dynamic-categories.py
 dist/
 build/
 unpackage/

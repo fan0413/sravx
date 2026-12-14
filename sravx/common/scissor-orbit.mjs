@@ -14,7 +14,7 @@ export const showcaseScissors = [
 
 export function wrapIndex(index, count) { return ((index % count) + count) % count }
 
-// A diagonal perspective conveyor: tools grow as they travel left-bottom to right-top.
+// Next items enter from the right-bottom and grow towards the left-top.
 // The selected tool occupies the center; neighboring tools retain diagonal depth.
 export function horizontalPosition(index, phase, count, width = 1000) {
   const distance = wrapIndex(phase - index + count / 2 + .5, count) - count / 2
@@ -22,7 +22,7 @@ export function horizontalPosition(index, phase, count, width = 1000) {
   const depth = Math.min(1, Math.max(0, (distance + 2) / 4))
   const edgeFade = Math.min(1, Math.max(0, (2 - Math.abs(distance)) / .3))
   const focus = Math.max(0, 1 - Math.abs(distance - .5))
-  return { x: (distance - .5) * width * .21, y: -distance * (width < 600 ? 42 : 72), scale: .48 + depth * .7 + focus * .48, opacity: edgeFade * (.45 + focus * .55), layer: Math.round(depth * 40 + focus * 30) + 1, tilt: 22, yaw: -18 + depth * 12 }
+  return { x: (.5 - distance) * width * .21, y: -distance * (width < 600 ? 42 : 72), scale: .48 + depth * .7 + focus * .48, opacity: edgeFade * (.45 + focus * .55), layer: Math.round(depth * 40 + focus * 30) + 1, tilt: 22, yaw: -18 + depth * 12 }
 }
 
 // Elliptical projection of a tilted 3D orbit. Images stay facing the reader.

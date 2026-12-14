@@ -1,3 +1,4 @@
+import { saveSpecInventory } from '../catalog/spec-inventory.js';
 import { classificationInput, classificationSql, classificationFilters, saveClassification } from '../catalog/classification.js';
 
 function integer(value, fallback = null) {
@@ -24,7 +25,7 @@ function normalizeOptionalWriteFields(input) {
   return { ...fulfillment(input), specs: input.specs.map(spec => ({ ...fulfillment(spec), image: spec.image ?? null, cardImage: spec.cardImage ?? '' })) };
 }
 
-export function createMysqlAdminCatalogRepository(pool, { normalizedCatalog = false } = {}) {
+export function createMysqlAdminCatalogRepository(pool, { normalizedCatalog = false, specInventory = false } = {}) {
   if (!pool || typeof pool.execute !== 'function') throw new Error('A MySQL pool is required.');
   const classification = classificationSql(normalizedCatalog);
   classification.join = classification.join.replace('INNER JOIN', 'LEFT JOIN');
@@ -106,10 +107,15 @@ export function createMysqlAdminCatalogRepository(pool, { normalizedCatalog = fa
       const [products] = await pool.execute(`SELECT p.*${classification.select} FROM products p${classification.join} WHERE p.id = ? AND p.deleted_at IS NULL LIMIT 1`, [productId]);
       if (products.length !== 1) return null;
       const [specs] = await pool.execute('SELECT id, name, sku, shipping_type, ship_deadline_days, shipping_promise, shipping_delay_reason, shipping_note, image, card_image, price, sort_order FROM product_specs WHERE product_id = ? ORDER BY sort_order ASC, id ASC', [productId]);
+      if (specInventory) {
+        const [inventory] = await pool.execute('SELECT spec_name, stock FROM product_spec_inventory WHERE product_id = ?', [productId]);
+        for (const spec of specs) spec.stock = inventory.find(row => row.spec_name.toLocaleLowerCase() === spec.name.toLocaleLowerCase())?.stock ?? null;
+      }
       return { ...normalizeProduct(products[0]), specs };
     },
     async restockProduct(id, stock) {
       const productId = integer(id);
+      if (specInventory) throw new Error('请在商品编辑的规格中设置库存');
       const quantity = Number(stock);
       if (!productId || !Number.isInteger(quantity) || quantity < 0 || quantity > 10000000) throw new Error('Invalid stock.');
       const [result] = await pool.execute('UPDATE products SET stock = ?, updated_at = UTC_TIMESTAMP() WHERE id = ? AND deleted_at IS NULL', [quantity, productId]);
@@ -189,6 +195,7 @@ export function createMysqlAdminCatalogRepository(pool, { normalizedCatalog = fa
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [id, spec.name, spec.sku, spec.image, spec.shippingType, spec.shipDeadlineDays, spec.shippingPromise, spec.shippingDelayReason, spec.shippingNote, spec.cardImage, spec.price, spec.sortOrder]
         );
+        if (specInventory) await saveSpecInventory(connection, id, input.specs);
         await connection.commit(); return { id };
       } catch (cause) { await connection.rollback(); throw cause; } finally { connection.release(); }
     },
@@ -206,6 +213,7 @@ export function createMysqlAdminCatalogRepository(pool, { normalizedCatalog = fa
         if (normalizedCatalog) await saveClassification(connection, id, input);
         await connection.execute('DELETE FROM product_specs WHERE product_id = ?', [id]);
         for (const spec of input.specs) await connection.execute(`INSERT INTO product_specs (product_id,name,sku,image,shipping_type,ship_deadline_days,shipping_promise,shipping_delay_reason,shipping_note,card_image,price,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [id,spec.name,spec.sku,spec.image,spec.shippingType,spec.shipDeadlineDays,spec.shippingPromise,spec.shippingDelayReason,spec.shippingNote,spec.cardImage,spec.price,spec.sortOrder]);
+        if (specInventory) await saveSpecInventory(connection, id, input.specs);
         await connection.commit(); return true;
       } catch (cause) { await connection.rollback(); throw cause; } finally { connection.release(); }
     },

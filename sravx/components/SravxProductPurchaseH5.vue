@@ -8,7 +8,7 @@
       <view class="buy-width buy-heading"><view><text class="buy-eyebrow">SRAVX PROFESSIONAL TOOLS</text><text class="buy-title">购买 {{ product.name }}</text><text v-if="product.desc || product.description" class="buy-description">{{ product.desc || product.description }}</text></view><view class="buy-heading-price"><text>{{ unitPriceText }}</text><text>选择适合你的规格。</text></view></view>
       <view class="buy-width buy-layout">
         <view class="buy-gallery-column"><view class="buy-gallery-sticky">
-          <view class="buy-image-stage"><image v-if="activeImage && !failedImages.includes(activeImage)" :key="activeImage" :src="activeImage" :alt="product.name + ' 商品图'" mode="aspectFit" @error="imageFailed(activeImage)"/><text v-else class="buy-no-image">暂无商品图片</text></view>
+          <view v-swipe-gallery="{ enabled: gallery.length > 1, onSwipe: changeGalleryImage }" class="buy-image-stage" :class="{ 'is-swipeable': gallery.length > 1 }" tabindex="0" role="region" :aria-label="'商品图片，第' + (imageIndex + 1) + '张，共' + gallery.length + '张'"><image v-if="activeImage && !failedImages.includes(activeImage)" :key="activeImage" :src="activeImage" :alt="product.name + ' 商品图'" mode="aspectFit" @error="imageFailed(activeImage)"/><text v-else class="buy-no-image">暂无商品图片</text><text v-if="gallery.length > 1" class="buy-gallery-position" aria-live="polite">{{ imageIndex + 1 }} / {{ gallery.length }}</text></view>
           <view v-if="gallery.length > 1" class="buy-gallery-controls"><BuyButton aria-label="上一张商品图" :disabled="imageIndex <= 0" @click="imageIndex--"><uni-icons type="left" size="18" color="#6e6e73"/></BuyButton><view class="buy-dots"><BuyButton v-for="(image, index) in gallery" :key="image" :aria-label="'查看第 ' + (index + 1) + ' 张商品图'" :aria-pressed="imageIndex === index" :class="{ active: imageIndex === index }" @click="imageIndex = index"/></view><BuyButton aria-label="下一张商品图" :disabled="imageIndex >= gallery.length - 1" @click="imageIndex++"><uni-icons type="right" size="18" color="#6e6e73"/></BuyButton></view>
           <text class="buy-gallery-caption">{{ selectedModel?.name }}</text>
         </view></view>
@@ -30,9 +30,11 @@ import api from '../common/api.js'
 import cart from '../common/cart.js'
 import SravxH5GlobalNav from './SravxH5GlobalNav.vue'
 import BuyButton from './SravxBuyButton.vue'
+import { swipeGallery } from '../common/horizontal-gestures.mjs'
 import { imageList, priceText, hasStructuredCatalog, modelOptions, colorOptions, selectedSku, selectionPrice, selectionStock, selectionShipping, purchaseItem } from '../common/web-purchase.mjs'
 
 export default {
+  directives: { swipeGallery },
   components: { SravxH5GlobalNav, BuyButton },
   props: { productId: { type: String, default: '' }, series: { type: String, default: '' }, tool: { type: String, default: '' } },
   data() { return { product: null, loading: true, error: '', modelKey: '', colorKey: '', quantity: 1, imageIndex: 0, failedImages: [], protectSelected: false, adding: false, notice: '', requestId: 0 } },
@@ -46,7 +48,7 @@ export default {
     unitPrice() { return this.product ? selectionPrice(this.product, this.selectedModel, this.selectedColor?.id) : null },
     unitPriceText() { return priceText(this.unitPrice) },
     totalPriceText() { return priceText(this.unitPrice === null ? null : this.unitPrice * this.quantity) },
-    stock() { return selectionStock(this.product, this.sku) },
+    stock() { return selectionStock(this.product, this.sku, this.selectedModel) },
     shipping() { return selectionShipping(this.product, this.selectedModel, this.sku) },
     canBuy() { return !!this.selectedModel && this.unitPrice !== null && (!this.structured || api.structuredCheckoutEnabled()) && (this.stock === null || (this.stock >= this.quantity && this.quantity > 0)) },
     blockedReason() { return this.structured && !api.structuredCheckoutEnabled() ? '该商品的规格购买暂未开放，请稍后再试。' : '当前规格暂不可购买。' },
@@ -66,6 +68,7 @@ export default {
   mounted() { document.addEventListener('visibilitychange', this.refreshExpiredMedia) },
   beforeUnmount() { document.removeEventListener('visibilitychange', this.refreshExpiredMedia); ++this.requestId },
   methods: {
+    changeGalleryImage(step) { this.imageIndex = Math.max(0, Math.min(this.gallery.length - 1, this.imageIndex + step)) },
     priceText,
     refreshExpiredMedia() {
       if (!document.hidden && !this.loading && Date.parse(this.product?.media_expires_at) <= Date.now()) this.load()
@@ -110,6 +113,7 @@ export default {
 </script>
 
 <style scoped>
+.buy-image-stage{position:relative;touch-action:pan-y pinch-zoom;user-select:none}.buy-image-stage.is-swipeable{cursor:grab}.buy-image-stage.is-gallery-swiping{cursor:grabbing}.buy-image-stage :deep(img){pointer-events:none;-webkit-user-drag:none;user-select:none}.buy-gallery-position{position:absolute;right:14px;bottom:12px;background:#ffffffd9;padding:4px 10px;border-radius:20px;color:#6e6e73;font-size:12px;pointer-events:none}.buy-image-stage:focus-visible{outline:2px solid #0071e3;outline-offset:3px}
 @font-face{font-family:uniicons;src:url('../uni_modules/uni-icons/components/uni-icons/uniicons.ttf') format('truetype')}
 .web-buy{--buy-ink:#1d1d1f;--buy-muted:#6e6e73;--buy-blue:#0071e3;min-height:100vh;background:#fff;color:var(--buy-ink);font-family:"SF Pro Display","SF Pro Text","PingFang SC",sans-serif;padding-bottom:100px}
 .web-buy .buy-button{margin:0;box-sizing:border-box;border:0;background:transparent;color:inherit;font:inherit;line-height:1.4;cursor:pointer}.web-buy .buy-button::after{display:none}.web-buy .buy-button:focus-visible{outline:3px solid #0071e3;outline-offset:4px}.web-buy .buy-button[disabled]{opacity:.4;cursor:not-allowed}.web-buy text{overflow-wrap:anywhere}.buy-width{width:calc(100% - 96px);max-width:1320px;margin:0 auto;box-sizing:border-box}

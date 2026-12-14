@@ -101,7 +101,7 @@ function createOptionalPaymentEventWorker(environment, inboundRepository, busine
   if (!inboundRepository) throw new Error('PAYMENT_CONSUMER_ENABLED requires payment inbound storage.');
   const consumer = createPaymentEventConsumer({
     inboundRepository,
-    settlementRepository: createMysqlPaymentSettlementRepository(businessPool, { structuredCheckout: environment.STRUCTURED_CHECKOUT_ENABLED === 'true' }),
+    settlementRepository: createMysqlPaymentSettlementRepository(businessPool, { specInventory: environment.SPEC_INVENTORY_ENABLED === 'true', structuredCheckout: environment.STRUCTURED_CHECKOUT_ENABLED === 'true' }),
     apiV3Key: required(environment, 'WECHAT_PAY_API_V3_KEY'),
     inboundEncryptionKey: required(environment, 'PAYMENT_INBOUND_ENCRYPTION_KEY')
   });
@@ -139,24 +139,24 @@ export async function createRuntimeServer(environment = process.env) {
   const structuredCheckoutEnabled = environment.STRUCTURED_CHECKOUT_ENABLED === 'true';
   const normalizedCatalog = environment.CATALOG_CLASSIFICATION_ENABLED === 'true';
   if (normalizedCatalog) await pool.execute('SELECT product_id, series, tool_group FROM product_classifications LIMIT 0');
-  const storedCatalogRepository = createMysqlCatalogRepository(pool, { structuredCatalog: structuredCheckoutEnabled, normalizedCatalog });
+  const storedCatalogRepository = createMysqlCatalogRepository(pool, { structuredCatalog: structuredCheckoutEnabled, normalizedCatalog, specInventory: environment.SPEC_INVENTORY_ENABLED === 'true' });
   const addressRepository = createMysqlAddressRepository(pool);
   const toolRepository = createMysqlToolRepository(pool);
   const afterSaleRepository = createMysqlAfterSaleRepository(pool);
   const orderReadRepository = createMysqlOrderReadRepository(pool);
-  const orderWriteRepository = createMysqlOrderWriteRepository(pool);
+  const orderWriteRepository = createMysqlOrderWriteRepository(pool, { specInventory: environment.SPEC_INVENTORY_ENABLED === 'true' });
   // Kept opt-in until migration 012 has passed a rehearsal and is applied.
   const structuredCheckoutRepository = structuredCheckoutEnabled ? createMysqlStructuredCheckoutRepository(pool) : null;
   const pointsOrderWriteRepository = createMysqlPointsOrderWriteRepository(pool);
   const refundRepository = createMysqlRefundRepository(pool);
   const refundExecutionService = createOptionalRefundExecutionService(environment, refundRepository);
-  const giftCardRepository = createMysqlGiftCardRepository(pool);
+  const giftCardRepository = createMysqlGiftCardRepository(pool, { specInventory: environment.SPEC_INVENTORY_ENABLED === 'true' });
   const giftCardReadRepository = createMysqlGiftCardReadRepository(pool);
   const sessionRepository = createMysqlSessionRepository(pool);
   const adminRepository = createMysqlAdminRepository(pool);
   const adminSessionRepository = createMysqlAdminSessionRepository(pool);
   const mediaIntentRepository = createMysqlMediaIntentRepository(pool);
-  const adminCatalogRepository = createMysqlAdminCatalogRepository(pool, { normalizedCatalog });
+  const adminCatalogRepository = createMysqlAdminCatalogRepository(pool, { normalizedCatalog, specInventory: environment.SPEC_INVENTORY_ENABLED === 'true' });
   const adminPointsProductRepository = createMysqlAdminPointsProductRepository(pool);
   const adminOperationsRepository = createMysqlAdminOperationsRepository(pool);
   const adminOrderRepository = createMysqlAdminOrderRepository(pool);

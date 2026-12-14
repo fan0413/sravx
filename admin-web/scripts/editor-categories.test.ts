@@ -11,3 +11,11 @@ test('options only include configured active series and their actual children',(
 test('accessories and same-level sorting are preserved without guessing ownership',()=>{
  const rows=[row(1,'配件'),row(2,'收纳',1,1,2),row(3,'养护',1,1,1)];assert.deepEqual(editorCategories(rows,'accessories').map(x=>x.id),[1,3,2]);
 });
+
+test('new tool names appear and use stable category IDs after refresh or rename',()=>{
+ const rows=[row(23,'Pro'),row(36,'弯鱼骨',23),row(17,'Basic'),row(37,'隐藏工具',23,0)];
+ assert.deepEqual(editorTools(rows,'pro'),[{key:'category-36',label:'弯鱼骨'}]);
+ assert.deepEqual(editorCategories(rows,'pro','category-36').map(x=>x.id),[36]);
+ assert.deepEqual(editorCategories(rows,'basic','category-36'),[]);
+ assert.equal(editorTools(rows.map(x=>x.id===36?{...x,name:'弯鱼骨剪'}:x),'pro')[0]?.key,'category-36');
+});

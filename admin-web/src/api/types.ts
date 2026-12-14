@@ -118,6 +118,7 @@ export interface ProductRow {
   sort_order?: number;
   sales_count: number;
   specs?: Array<{
+    stock?: number | null;
     id?: number;
     name: string;
     image?: string;

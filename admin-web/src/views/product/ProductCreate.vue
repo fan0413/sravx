@@ -36,7 +36,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="目录关联">
-          <el-select v-model="form.category_id" :disabled="!selectedSeries" placeholder="选择对应目录分类" @change="selectedTool = selectedSeries === 'accessories' ? '' : toolKey(categoryRows.find(item => item.id === form.category_id)?.name || '')">
+          <el-select v-model="form.category_id" :disabled="!selectedSeries" placeholder="选择对应目录分类" @change="selectedTool = selectedSeries === 'accessories' ? '' : categoryToolKey(categoryRows.find(item => item.id === form.category_id))">
             <el-option
               v-for="category in availableCategories"
               :key="category.id"
@@ -179,7 +179,7 @@
         <section id="editor-specs" class="editor-section" aria-labelledby="heading-specs">
         <div class="form-section-heading">
           <span>04</span>
-          <div><strong id="heading-specs">型号规格</strong><small>每个型号分别设置图片、价格与发货信息</small></div>
+          <div><strong id="heading-specs">型号规格</strong><small>每个规格分别设置价格、可售库存与发货信息；库存填写可售件数，不含待付款占用。</small><small v-if="specRows.some(spec => spec.stock === undefined)">旧商品尚未分配规格库存，原共用可售库存 {{ form.stock }} 件，请核对后分配。删除或改名的规格须先清零库存，并处理未完成订单。</small></div>
           <span class="section-count">{{ specRows.length }} 个型号</span>
         </div>
         <el-form-item label="规格配置" class="spec-form-item">
@@ -230,7 +230,7 @@
                 </div>
                 <div class="spec-value-fields">
                   <label class="spec-field"><span>型号名称</span><el-input v-model="spec.name" placeholder="配置名称，如：夜花黑纹款" /></label>
-                  <label class="spec-field"><span>价格（元）</span><el-input v-model.number="spec.price" placeholder="价格" /></label>
+                  <label class="spec-field"><span>价格（元，必填）</span><el-input v-model.number="spec.price" placeholder="价格" /></label><label class="spec-field"><span>可售库存（件，必填）</span><el-input-number v-model="spec.stock" :min="0" :max="1000000" :precision="0" placeholder="请分配规格库存" /></label>
                   <label class="spec-field"><span>SKU 编码</span><el-input v-model="spec.sku" maxlength="64" placeholder="SKU（留空自动生成）" /></label>
                 </div>
               </div>
@@ -294,7 +294,7 @@
           </div>
           <div class="sales-fields">
             <el-form-item label="商品起价(元)"><el-input :model-value="displayPrice" readonly placeholder="由规格最低价自动计算" /></el-form-item>
-            <el-form-item label="库存"><el-input-number v-model="form.stock" :min="0" /></el-form-item>
+            <el-form-item label="可售库存合计"><span>{{ totalSpecStock }} 件（按规格汇总）</span></el-form-item>
           </div>
           <el-form-item label="上架状态">
             <el-radio-group v-model="form.is_on_sale"><el-radio :value="1">上架</el-radio><el-radio :value="0">下架</el-radio></el-radio-group>
@@ -386,7 +386,7 @@ import {
 import { targetAdminCatalogModeEnabled } from "../../lib/target-admin-auth";
 import type { UploadFile, UploadFiles, UploadRawFile, UploadUserFile } from "element-plus";
 import type { CategoryRow } from "../../api/types";
-import { productClassification, readParams, toolKey } from "../../../../sravx/common/product-classification.mjs";
+import { productClassification, readParams, categoryToolKey } from "../../../../sravx/common/product-classification.mjs";
 import { editorSeries, editorTools, editorCategories } from '../../lib/editor-categories';
 import { validSellingPrice } from "../../../../sravx/common/product-price.mjs";
 
@@ -470,6 +470,7 @@ type SpecEditorRow = {
   card_image: string;
   original_card_image: string;
   price: number | string;
+  stock: number | undefined;
   sku: string;
   shipping_type: ShippingType;
   ship_deadline_days: number;
@@ -489,6 +490,7 @@ const createSpecRow = (): SpecEditorRow => ({
   card_image: "",
   original_card_image: "",
   price: "",
+  stock: 0,
   sku: "",
   shipping_type: "normal",
   ship_deadline_days: 2,
@@ -499,6 +501,7 @@ const createSpecRow = (): SpecEditorRow => ({
 
 const specRows = ref<SpecEditorRow[]>([createSpecRow()]);
 const saving = ref(false);
+const totalSpecStock = computed(() => specRows.value.reduce((sum, spec) => sum + (Number(spec.stock) || 0), 0));
 
 const previewImage = computed(
   () =>
@@ -655,6 +658,7 @@ const loadProductDetail = async (id: number, version: number) => {
             card_image: cardImage,
             original_card_image: rawSpecCardImage,
             price,
+            stock: (item as Record<string, unknown>).stock == null ? undefined : Number((item as Record<string, unknown>).stock),
             sku,
             shipping_type: shippingType,
             ship_deadline_days: shipDeadlineDays,
@@ -959,7 +963,7 @@ const buildConfirmHtml = () => {
           <div><span style="color:#909399;">商品名称：</span><span>${escapeHtml(form.name.trim())}</span></div>
           <div><span style="color:#909399;">短名称：</span><span>${escapeHtml(form.short_name.trim() || "-")}</span></div>
           <div><span style="color:#909399;">最低规格价：</span><span>¥${displayPrice.value}</span></div>
-          <div><span style="color:#909399;">库存：</span><span>${form.stock}</span></div>
+          <div><span style="color:#909399;">库存：</span><span>${totalSpecStock.value}</span></div>
           <div><span style="color:#909399;">状态：</span><span>${form.is_on_sale ? "上架" : "下架"} / ${
             form.is_recommend ? "推荐" : "普通"
           }</span></div>
@@ -1063,6 +1067,7 @@ const handleSave = async () => {
     ElMessage.warning("请先选择系列、细分类及匹配的目录关联");
     return;
   }
+  if (specRows.value.some(item => item.name.trim() && (item.stock === undefined || !Number.isInteger(item.stock) || item.stock < 0))) { ElMessage.warning("请为每个规格填写可售库存；旧商品共用库存需手动分配"); return; }
   const invalidPriceSpec = specRows.value.find(item => item.name.trim() && !validSellingPrice(item.price));
   if (invalidPriceSpec) {
     ElMessage.warning(`请填写规格「${invalidPriceSpec.name.trim()}」的有效价格（大于0，最多两位小数）`);
@@ -1138,6 +1143,7 @@ const handleSave = async () => {
             image: uploadedSpecImages[0] || "",
             card_image: needsParameters.value ? (uploadedSpecCardImages[0] || "") : item.original_card_image,
             price: Number(item.price),
+            stock: Number(item.stock),
             sku: item.sku.trim(),
             sort_order: index + 1,
             shipping_type: item.shipping_type,
@@ -1154,6 +1160,7 @@ const handleSave = async () => {
             image: string;
             card_image: string;
             price: number;
+            stock: number;
             sku: string;
             sort_order: number;
             shipping_type: ShippingType;
@@ -1175,7 +1182,7 @@ const handleSave = async () => {
         images: galleryUploaded,
         detail_images: detailUploaded,
         params: paramPayload,
-        stock: form.stock,
+        stock: totalSpecStock.value,
         warranty_months: needsParameters.value ? (form.warranty_months ?? 12) : originalWarrantyMonths.value,
         scissors_card_image: originalCardImage.value,
         has_spec: specs.length > 0 ? 1 : 0,

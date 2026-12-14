@@ -46,7 +46,7 @@ test('normalized classification writes enforce matching category and bound ident
 test('normalized product and classification are saved in one transaction, failures roll back', async () => {
   let fail=false;const events=[];
   const connection={async beginTransaction(){events.push('begin');},async commit(){events.push('commit');},async rollback(){events.push('rollback');},release(){},async execute(sql){
-    if(sql.startsWith('SELECT c.name')) return [[{name:'直剪',parent_id:1,root_name:fail?'Pro':'Basic'}]];
+    if(sql.startsWith('SELECT c.id')) return [[{id:11,name:'直剪',parent_id:1,root_name:fail?'Pro':'Basic'}]];
     events.push(sql.startsWith('INSERT INTO product_classifications')?'classification':'product');return [{insertId:1,affectedRows:1}];
   }};
   const repo=createMysqlAdminCatalogRepository({async execute(){return [[]];},async getConnection(){return connection;}},{normalizedCatalog:true});
